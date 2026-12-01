@@ -1,7 +1,5 @@
 package com.team6.quanlyvemaybay.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team6.quanlyvemaybay.config.PaymentProperties;
 import com.team6.quanlyvemaybay.dto.payment.PaymentCallbackResponse;
 import com.team6.quanlyvemaybay.dto.payment.PaymentUrlResponse;
@@ -22,12 +20,18 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Base64;
@@ -37,11 +41,15 @@ import java.util.UUID;
 
 /**
  * Service xử lý tích hợp cổng thanh toán PayPal Sandbox (REST API v2).
+ * Chỉ ghi nhận thanh toán thành công khi PayPal xác nhận capture COMPLETED,
+ * hoặc khi chế độ mô phỏng được bật rõ ràng bằng PAYPAL_SIMULATION_ENABLED=true.
  */
 @Service
 public class PayPalService {
 
     private static final Logger log = LoggerFactory.getLogger(PayPalService.class);
+    private static final String SIMULATED_ORDER_PREFIX = "PAYPAL-SIM-";
+    private static final String LEGACY_SIMULATED_ORDER_PREFIX = "PAYPAL-ORDER-";
 
     private final PaymentProperties paymentProperties;
     private final ThanhToanRepository thanhToanRepository;
@@ -74,7 +82,46 @@ public class PayPalService {
         }
         BigDecimal usdAmount = datCho.getTongGiaBan().divide(rate, 2, RoundingMode.HALF_UP);
 
+        PaymentProperties.PayPalProperties ppConfig = paymentProperties.getPaypal();
+        boolean simulate = ppConfig.isSimulationEnabled();
+        if (!simulate && (isBlank(ppConfig.getClientId()) || isBlank(ppConfig.getClientSecret()))) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_GATEWAY_NOT_CONFIGURED",
+                    "Cổng thanh toán PayPal chưa được cấu hình");
+        }
+
         String maGiaoDich = "PP" + System.currentTimeMillis() + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+        String returnUrl = (customReturnUrl != null && !customReturnUrl.isBlank()) ? customReturnUrl : ppConfig.getReturnUrl();
+        String cancelUrl = (customCancelUrl != null && !customCancelUrl.isBlank()) ? customCancelUrl : ppConfig.getCancelUrl();
+
+        String paypalOrderId;
+        String approvalUrl = null;
+
+        if (simulate) {
+            // Mô phỏng: chuyển thẳng về trang kết quả để FE gọi capture, không đi qua PayPal.
+            paypalOrderId = SIMULATED_ORDER_PREFIX + maGiaoDich;
+            String separator = returnUrl.contains("?") ? "&" : "?";
+            approvalUrl = returnUrl + separator + "token=" + URLEncoder.encode(paypalOrderId, StandardCharsets.UTF_8);
+        } else {
+            try {
+                String accessToken = getAccessToken(ppConfig);
+                JsonNode orderResponse = callCreateOrderApi(ppConfig, accessToken, maGiaoDich, usdAmount, returnUrl, cancelUrl);
+                paypalOrderId = orderResponse.path("id").asString(null);
+                for (JsonNode link : orderResponse.path("links")) {
+                    if ("payer-action".equals(link.path("rel").asString("")) || "approve".equals(link.path("rel").asString(""))) {
+                        approvalUrl = link.path("href").asString("");
+                        break;
+                    }
+                }
+            } catch (IOException | RuntimeException ex) {
+                log.warn("Không tạo được order PayPal: {}", ex.getMessage());
+                throw gatewayError();
+            }
+            if (isBlank(paypalOrderId) || isBlank(approvalUrl)) {
+                log.warn("PayPal không trả về order id hoặc link phê duyệt cho giao dịch {}", maGiaoDich);
+                throw gatewayError();
+            }
+        }
+
         ThanhToan thanhToan = new ThanhToan(
                 maGiaoDich,
                 datCho,
@@ -82,40 +129,8 @@ public class PayPalService {
                 datCho.getTongGiaBan(),
                 TrangThaiThanhToan.CHO_XU_LY
         );
-        thanhToan.setGhiChu(String.format("Khởi tạo thanh toán PayPal (Quy đổi: %s VND ~ %s USD)", datCho.getTongGiaBan(), usdAmount));
-        thanhToanRepository.save(thanhToan);
-
-        PaymentProperties.PayPalProperties ppConfig = paymentProperties.getPaypal();
-        String returnUrl = (customReturnUrl != null && !customReturnUrl.isBlank()) ? customReturnUrl : ppConfig.getReturnUrl();
-        String cancelUrl = (customCancelUrl != null && !customCancelUrl.isBlank()) ? customCancelUrl : ppConfig.getCancelUrl();
-
-        String paypalOrderId = null;
-        String approvalUrl = null;
-
-        // Thử gọi PayPal REST API tạo order nếu có cấu hình clientId hợp lệ
-        if (!"test-paypal-client-id".equals(ppConfig.getClientId())) {
-            try {
-                String accessToken = getAccessToken(ppConfig);
-                JsonNode orderResponse = callCreateOrderApi(ppConfig, accessToken, maGiaoDich, usdAmount, returnUrl, cancelUrl);
-                paypalOrderId = orderResponse.path("id").asText(null);
-                for (JsonNode link : orderResponse.path("links")) {
-                    if ("payer-action".equals(link.path("rel").asText()) || "approve".equals(link.path("rel").asText())) {
-                        approvalUrl = link.path("href").asText();
-                        break;
-                    }
-                }
-            } catch (Exception ex) {
-                log.warn("Không thể kết nối trực tiếp đến PayPal Sandbox API, chuyển sang chế độ Sandbox mô phỏng: {}", ex.getMessage());
-            }
-        }
-
-        if (paypalOrderId == null) {
-            paypalOrderId = "PAYPAL-ORDER-" + maGiaoDich;
-        }
-        if (approvalUrl == null) {
-            approvalUrl = ppConfig.getBaseUrl() + "/checkoutnow?token=" + paypalOrderId;
-        }
-
+        thanhToan.setGhiChu(String.format("Khởi tạo thanh toán PayPal%s (Quy đổi: %s VND ~ %s USD)",
+                simulate ? " mô phỏng" : "", datCho.getTongGiaBan(), usdAmount));
         thanhToan.setMaGiaoDichDoiTac(paypalOrderId);
         thanhToanRepository.save(thanhToan);
 
@@ -139,6 +154,9 @@ public class PayPalService {
         ThanhToan thanhToan = thanhToanRepository.findByMaGiaoDichDoiTac(orderId)
                 .orElseGet(() -> thanhToanRepository.findByMaGiaoDich(orderId)
                         .orElseThrow(() -> new ResourceNotFoundException("PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán cho mã PayPal: " + orderId)));
+        if (thanhToan.getPhuongThuc() != PhuongThucThanhToan.PAYPAL) {
+            throw new ResourceNotFoundException("PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán cho mã PayPal: " + orderId);
+        }
 
         DatCho datCho = thanhToan.getDatCho();
 
@@ -156,39 +174,93 @@ public class PayPalService {
             );
         }
 
-        PaymentProperties.PayPalProperties ppConfig = paymentProperties.getPaypal();
-        boolean isSuccess = true;
-        String captureId = orderId;
+        // Chặn capture tiền cho đơn đã hủy hoặc đã được thanh toán bằng giao dịch khác.
+        if (datCho.getTrangThai() == TrangThaiDatCho.DA_HUY) {
+            throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_CANCELLED",
+                    "Đơn đặt chỗ đã bị hủy trước khi hoàn tất thanh toán");
+        }
+        if (datCho.getTrangThai() == TrangThaiDatCho.DA_THANH_TOAN) {
+            throw new BusinessException(HttpStatus.CONFLICT, "ALREADY_PAID", "Đơn đặt chỗ này đã được thanh toán");
+        }
 
-        if (!"test-paypal-client-id".equals(ppConfig.getClientId())) {
+        PaymentProperties.PayPalProperties ppConfig = paymentProperties.getPaypal();
+        boolean isSuccess;
+        String captureId = orderId;
+        // Luôn gọi PayPal bằng order id đã lưu, kể cả khi FE gửi mã giao dịch nội bộ.
+        String paypalOrderId = !isBlank(thanhToan.getMaGiaoDichDoiTac()) ? thanhToan.getMaGiaoDichDoiTac() : orderId;
+
+        if (isSimulatedOrderId(paypalOrderId)) {
+            isSuccess = ppConfig.isSimulationEnabled();
+            if (isSuccess) {
+                captureId = "SIM-CAP-" + thanhToan.getMaGiaoDich();
+            }
+        } else {
+            if (isBlank(ppConfig.getClientId()) || isBlank(ppConfig.getClientSecret())) {
+                throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_GATEWAY_NOT_CONFIGURED",
+                        "Cổng thanh toán PayPal chưa được cấu hình");
+            }
+            JsonNode captureResponse;
+            String accessToken;
             try {
-                String accessToken = getAccessToken(ppConfig);
-                JsonNode captureResponse = callCaptureApi(ppConfig, accessToken, orderId);
-                String status = captureResponse.path("status").asText("");
-                isSuccess = "COMPLETED".equalsIgnoreCase(status);
-                captureId = captureResponse.path("purchase_units").path(0).path("payments").path("captures").path(0).path("id").asText(orderId);
-            } catch (Exception ex) {
-                log.warn("Lỗi khi xác minh capture qua PayPal API: {}", ex.getMessage());
-                // Nếu ở môi trường sandbox hoặc là giao dịch mô phỏng, cho phép hoàn tất để không chặn việc test nghiệp vụ
-                if ("sandbox".equalsIgnoreCase(ppConfig.getMode()) || orderId.startsWith("PAYPAL-ORDER-")) {
-                    log.info("Chấp nhận capture thành công trong môi trường PayPal Sandbox cho đơn: {}", orderId);
-                    isSuccess = true;
-                    captureId = "SANDBOX-CAP-" + (orderId.length() > 15 ? orderId.substring(0, 15) : orderId);
-                } else {
-                    isSuccess = false;
+                accessToken = getAccessToken(ppConfig);
+            } catch (IOException | RuntimeException ex) {
+                log.warn("Không lấy được access token PayPal: {}", ex.getMessage());
+                throw gatewayError();
+            }
+            try {
+                captureResponse = captureOrFetchCapturedOrder(ppConfig, accessToken, paypalOrderId);
+            } catch (PayPalApiException ex) {
+                if (!ex.isOrderRejected()) {
+                    log.warn("PayPal trả lỗi HTTP {} khi capture order {}", ex.getStatusCode(), paypalOrderId);
+                    throw gatewayError();
                 }
+                // PayPal từ chối order (chưa được khách phê duyệt, không tồn tại...): chắc chắn chưa thu tiền.
+                captureResponse = null;
+                thanhToan.setGhiChu("PayPal từ chối capture: " + ex.getIssue());
+            } catch (IOException | RuntimeException ex) {
+                // Không biết chắc PayPal đã thu tiền hay chưa: giữ CHO_XU_LY để có thể xác nhận lại.
+                log.warn("Không xác minh được capture PayPal cho order {}: {}", paypalOrderId, ex.getMessage());
+                throw gatewayError();
+            }
+
+            if (captureResponse == null) {
+                isSuccess = false;
+            } else {
+                JsonNode purchaseUnit = captureResponse.path("purchase_units").path(0);
+                String referenceId = purchaseUnit.path("reference_id").asString("");
+                if (!referenceId.isBlank() && !referenceId.equals(thanhToan.getMaGiaoDich())) {
+                    log.warn("Order PayPal {} thuộc giao dịch {}, không phải {}", paypalOrderId, referenceId, thanhToan.getMaGiaoDich());
+                    throw new BusinessException(HttpStatus.CONFLICT, "PAYMENT_MISMATCH",
+                            "Đơn PayPal không khớp với giao dịch thanh toán");
+                }
+                JsonNode capture = purchaseUnit.path("payments").path("captures").path(0);
+                String orderStatus = captureResponse.path("status").asString("");
+                String captureStatus = capture.path("status").asString("");
+                captureId = capture.path("id").asString(paypalOrderId);
+
+                if ("PENDING".equalsIgnoreCase(captureStatus)) {
+                    thanhToan.setGhiChu("PayPal đang xử lý capture " + captureId + ", chưa nhận được tiền");
+                    thanhToanRepository.save(thanhToan);
+                    return new PaymentCallbackResponse(
+                            thanhToan.getMaGiaoDich(),
+                            datCho.getMaDatCho(),
+                            thanhToan.getSoTien(),
+                            PhuongThucThanhToan.PAYPAL,
+                            TrangThaiThanhToan.CHO_XU_LY,
+                            captureId,
+                            "PayPal đang xử lý giao dịch, vui lòng kiểm tra lại sau",
+                            thanhToan.getThoiGianThanhToan()
+                    );
+                }
+                isSuccess = "COMPLETED".equalsIgnoreCase(orderStatus) && "COMPLETED".equalsIgnoreCase(captureStatus);
             }
         }
 
         if (isSuccess) {
-            if (datCho.getTrangThai() == TrangThaiDatCho.DA_HUY) {
-                throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_CANCELLED",
-                        "Đơn đặt chỗ đã bị hủy trước khi hoàn tất thanh toán");
-            }
             thanhToan.setTrangThai(TrangThaiThanhToan.THANH_CONG);
             // Giữ nguyên maGiaoDichDoiTac = orderId để đảm bảo idempotency khi reload trang kết quả
             if (thanhToan.getMaGiaoDichDoiTac() == null || thanhToan.getMaGiaoDichDoiTac().isBlank()) {
-                thanhToan.setMaGiaoDichDoiTac(orderId);
+                thanhToan.setMaGiaoDichDoiTac(paypalOrderId);
             }
             thanhToan.setGhiChu("PayPal thanh toán thành công. Capture ID: " + captureId);
             thanhToan.setThoiGianThanhToan(LocalDateTime.now());
@@ -215,7 +287,9 @@ public class PayPalService {
             );
         } else {
             thanhToan.setTrangThai(TrangThaiThanhToan.THAT_BAI);
-            thanhToan.setGhiChu("PayPal không xác nhận giao dịch thành công");
+            if (thanhToan.getGhiChu() == null || !thanhToan.getGhiChu().startsWith("PayPal từ chối capture")) {
+                thanhToan.setGhiChu("PayPal không xác nhận giao dịch thành công");
+            }
             thanhToan.setThoiGianThanhToan(LocalDateTime.now());
             thanhToanRepository.save(thanhToan);
 
@@ -232,7 +306,7 @@ public class PayPalService {
         }
     }
 
-    private String getAccessToken(PaymentProperties.PayPalProperties config) throws Exception {
+    private String getAccessToken(PaymentProperties.PayPalProperties config) throws IOException {
         URI uri = URI.create(config.getBaseUrl() + "/v1/oauth2/token");
         HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
         conn.setRequestMethod("POST");
@@ -249,13 +323,16 @@ public class PayPalService {
             os.write("grant_type=client_credentials".getBytes(StandardCharsets.UTF_8));
         }
 
-        JsonNode root = objectMapper.readTree(conn.getInputStream());
-        return root.path("access_token").asText();
+        String accessToken = readJson(conn).path("access_token").asString("");
+        if (accessToken.isBlank()) {
+            throw new IOException("PayPal không trả về access token");
+        }
+        return accessToken;
     }
 
     private JsonNode callCreateOrderApi(PaymentProperties.PayPalProperties config, String token,
                                         String maGiaoDich, BigDecimal usdAmount,
-                                        String returnUrl, String cancelUrl) throws Exception {
+                                        String returnUrl, String cancelUrl) throws IOException {
         URI uri = URI.create(config.getBaseUrl() + "/v2/checkout/orders");
         HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
         conn.setRequestMethod("POST");
@@ -288,11 +365,28 @@ public class PayPalService {
             os.write(payload.getBytes(StandardCharsets.UTF_8));
         }
 
-        return objectMapper.readTree(conn.getInputStream());
+        return readJson(conn);
     }
 
-    private JsonNode callCaptureApi(PaymentProperties.PayPalProperties config, String token, String orderId) throws Exception {
-        URI uri = URI.create(config.getBaseUrl() + "/v2/checkout/orders/" + orderId + "/capture");
+    /**
+     * Capture order; nếu PayPal báo order đã được capture trước đó (ví dụ lần gọi trước bị timeout)
+     * thì đọc lại order để lấy trạng thái capture thật.
+     */
+    private JsonNode captureOrFetchCapturedOrder(PaymentProperties.PayPalProperties config, String token,
+                                                 String orderId) throws IOException {
+        try {
+            return callCaptureApi(config, token, orderId);
+        } catch (PayPalApiException ex) {
+            if (ex.getStatusCode() == 422 && "ORDER_ALREADY_CAPTURED".equals(ex.getIssue())) {
+                return callGetOrderApi(config, token, orderId);
+            }
+            throw ex;
+        }
+    }
+
+    private JsonNode callCaptureApi(PaymentProperties.PayPalProperties config, String token, String orderId) throws IOException {
+        URI uri = URI.create(config.getBaseUrl() + "/v2/checkout/orders/"
+                + URLEncoder.encode(orderId, StandardCharsets.UTF_8) + "/capture");
         HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
         conn.setRequestMethod("POST");
         conn.setConnectTimeout(5000);
@@ -300,7 +394,82 @@ public class PayPalService {
         conn.setDoOutput(true);
         conn.setRequestProperty("Authorization", "Bearer " + token);
         conn.setRequestProperty("Content-Type", "application/json");
+        // Header giúp PayPal trả kết quả cũ thay vì capture lần hai khi gọi lại cùng order.
+        conn.setRequestProperty("PayPal-Request-Id", "capture-" + orderId);
 
-        return objectMapper.readTree(conn.getInputStream());
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write("{}".getBytes(StandardCharsets.UTF_8));
+        }
+
+        return readJson(conn);
+    }
+
+    private JsonNode callGetOrderApi(PaymentProperties.PayPalProperties config, String token, String orderId) throws IOException {
+        URI uri = URI.create(config.getBaseUrl() + "/v2/checkout/orders/"
+                + URLEncoder.encode(orderId, StandardCharsets.UTF_8));
+        HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
+        conn.setRequestMethod("GET");
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(5000);
+        conn.setRequestProperty("Authorization", "Bearer " + token);
+
+        return readJson(conn);
+    }
+
+    private JsonNode readJson(HttpURLConnection conn) throws IOException {
+        int status = conn.getResponseCode();
+        if (status >= 400) {
+            String issue = "HTTP_" + status;
+            try (InputStream errorStream = conn.getErrorStream()) {
+                if (errorStream != null) {
+                    JsonNode error = objectMapper.readTree(errorStream);
+                    issue = error.path("details").path(0).path("issue").asString(error.path("name").asString(issue));
+                }
+            } catch (IOException | JacksonException ignored) {
+                // Giữ mã HTTP làm issue khi body lỗi không phải JSON.
+            }
+            throw new PayPalApiException(status, issue);
+        }
+        try (InputStream body = conn.getInputStream()) {
+            return objectMapper.readTree(body);
+        }
+    }
+
+    private static boolean isSimulatedOrderId(String orderId) {
+        return orderId.startsWith(SIMULATED_ORDER_PREFIX) || orderId.startsWith(LEGACY_SIMULATED_ORDER_PREFIX);
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static BusinessException gatewayError() {
+        return new BusinessException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_ERROR",
+                "Không xác nhận được giao dịch với PayPal, vui lòng thử lại sau");
+    }
+
+    /** Lỗi HTTP do PayPal trả về, kèm mã issue trong body lỗi. */
+    private static final class PayPalApiException extends IOException {
+        private final int statusCode;
+        private final String issue;
+
+        private PayPalApiException(int statusCode, String issue) {
+            super("PayPal HTTP " + statusCode + ": " + issue);
+            this.statusCode = statusCode;
+            this.issue = issue;
+        }
+
+        int getStatusCode() {
+            return statusCode;
+        }
+
+        String getIssue() {
+            return issue;
+        }
+
+        /** 400/404/422: PayPal từ chối order nên chắc chắn chưa thu tiền. */
+        boolean isOrderRejected() {
+            return statusCode == 400 || statusCode == 404 || statusCode == 422;
+        }
     }
 }

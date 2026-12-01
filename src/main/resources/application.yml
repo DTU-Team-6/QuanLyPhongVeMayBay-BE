@@ -70,13 +70,15 @@ app:
         url: "/chinh-sach-bao-mat"
   payment:
     vnpay:
-      tmn-code: ${VNPAY_TMN_CODE:DTUTEAM6}
-      hash-secret: ${VNPAY_HASH_SECRET:SECRETKEYVNPAYTEST1234567890ABCDEF}
+      tmn-code: ${VNPAY_TMN_CODE:}
+      hash-secret: ${VNPAY_HASH_SECRET:}
+      simulation-enabled: ${VNPAY_SIMULATION_ENABLED:false}
       pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       return-url: ${VNPAY_RETURN_URL:http://localhost:8080/api/v1/thanh-toan/vnpay/callback}
     paypal:
-      client-id: ${PAYPAL_CLIENT_ID:test-paypal-client-id}
-      client-secret: ${PAYPAL_CLIENT_SECRET:test-paypal-client-secret}
+      client-id: ${PAYPAL_CLIENT_ID:}
+      client-secret: ${PAYPAL_CLIENT_SECRET:}
+      simulation-enabled: ${PAYPAL_SIMULATION_ENABLED:false}
       mode: ${PAYPAL_MODE:sandbox}
       base-url: ${PAYPAL_BASE_URL:https://api-m.sandbox.paypal.com}
       exchange-rate-usd: ${PAYPAL_EXCHANGE_RATE_USD:25400}
