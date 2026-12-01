@@ -4,6 +4,7 @@ import com.team6.quanlyvemaybay.config.SecurityConfig;
 import com.team6.quanlyvemaybay.dto.common.PageResponse;
 import com.team6.quanlyvemaybay.dto.khachhang.XoaKhachHangResponse;
 import com.team6.quanlyvemaybay.dto.khachhang.KhachHangResponse;
+import com.team6.quanlyvemaybay.dto.khachhang.TieuChiTimKhachHang;
 import com.team6.quanlyvemaybay.entity.enums.GioiTinh;
 import com.team6.quanlyvemaybay.entity.enums.VaiTro;
 import com.team6.quanlyvemaybay.exception.GlobalExceptionHandler;
@@ -65,7 +66,7 @@ class KhachHangControllerTest {
     @Test
     void nhanVienCoTheTimDanhSachKhachHang() throws Exception {
         when(jwtDecoder.decode("staff-token")).thenReturn(jwt("staff-token", VaiTro.NHAN_VIEN));
-        when(khachHangService.layDanhSach("a@example.com", 0, 10)).thenReturn(
+        when(khachHangService.layDanhSach("a@example.com", null, 0, 10)).thenReturn(
                 new PageResponse<>(
                         List.of(taoResponse()),
                         0,
@@ -83,6 +84,31 @@ class KhachHangControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].email").value("khach@example.com"))
                 .andExpect(jsonPath("$.data.content[0].diemTichLuy").value(10));
+    }
+
+    @Test
+    void locDanhSachTheoEmail() throws Exception {
+        when(jwtDecoder.decode("staff-token")).thenReturn(jwt("staff-token", VaiTro.NHAN_VIEN));
+        when(khachHangService.layDanhSach("a@example.com", TieuChiTimKhachHang.EMAIL, 0, 10))
+                .thenReturn(new PageResponse<>(List.of(taoResponse()), 0, 10, 1, 1, true, true));
+
+        mockMvc.perform(get("/api/v1/khach-hang")
+                        .cookie(new Cookie("access_token", "staff-token"))
+                        .param("keyword", "a@example.com")
+                        .param("tieuChi", "EMAIL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].id").value(7));
+    }
+
+    @Test
+    void tuChoiTieuChiKhongHopLe() throws Exception {
+        when(jwtDecoder.decode("staff-token")).thenReturn(jwt("staff-token", VaiTro.NHAN_VIEN));
+
+        mockMvc.perform(get("/api/v1/khach-hang")
+                        .cookie(new Cookie("access_token", "staff-token"))
+                        .param("tieuChi", "KHONG_HOP_LE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
     }
 
     @Test

@@ -16,25 +16,32 @@ public interface KhachHangRepository extends JpaRepository<KhachHang, Long> {
                     SELECT kh
                     FROM KhachHang kh
                     JOIN FETCH kh.nguoiDung nd
-                    WHERE (:keyword IS NULL
-                           OR LOWER(nd.taiKhoanEmail) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(nd.hoTen) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(nd.soDienThoai) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(kh.cmndPassport) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                    WHERE (:keyword IS NULL OR
+                           (:tieuChi IN ('TAT_CA', 'EMAIL')
+                            AND LOWER(nd.taiKhoanEmail) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                           OR (:tieuChi IN ('TAT_CA', 'HO_TEN')
+                               AND LOWER(nd.hoTen) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                           OR (:tieuChi = 'TAT_CA'
+                               AND (LOWER(nd.soDienThoai) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                                    OR LOWER(kh.cmndPassport) LIKE LOWER(CONCAT('%', :keyword, '%')))))
                     ORDER BY kh.nguoiDungId DESC
                     """,
             countQuery = """
                     SELECT COUNT(kh)
                     FROM KhachHang kh
                     JOIN kh.nguoiDung nd
-                    WHERE (:keyword IS NULL
-                           OR LOWER(nd.taiKhoanEmail) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(nd.hoTen) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(nd.soDienThoai) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(kh.cmndPassport) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                    WHERE (:keyword IS NULL OR
+                           (:tieuChi IN ('TAT_CA', 'EMAIL')
+                            AND LOWER(nd.taiKhoanEmail) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                           OR (:tieuChi IN ('TAT_CA', 'HO_TEN')
+                               AND LOWER(nd.hoTen) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                           OR (:tieuChi = 'TAT_CA'
+                               AND (LOWER(nd.soDienThoai) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                                    OR LOWER(kh.cmndPassport) LIKE LOWER(CONCAT('%', :keyword, '%')))))
                     """
     )
-    Page<KhachHang> findWithFilters(@Param("keyword") String keyword, Pageable pageable);
+    Page<KhachHang> findWithFilters(@Param("keyword") String keyword, @Param("tieuChi") String tieuChi,
+                                    Pageable pageable);
 
     @Query("""
             SELECT kh

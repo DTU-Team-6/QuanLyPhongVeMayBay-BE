@@ -8,6 +8,7 @@
 
 ## Đã xong (đã commit)
 
+- Bổ sung `tieuChi=EMAIL|HO_TEN` cho danh sách khách hàng, giữ cách tìm cũ khi không truyền tiêu chí. Build và test chọn lọc controller/service/repository thành công; repository được kiểm tra trên MySQL cục bộ cô lập, không ghi vào TiDB.
 - Bổ sung `cmndPassport` và `quocTich` vào `RegisterRequest` và lưu vào hồ sơ `KhachHang`.
 - Cập nhật tài liệu endpoint CSRF và hợp đồng request đăng ký.
 - Kiểm tra schema hiện có; không cần migration.
@@ -39,6 +40,7 @@
 
 ## Việc tiếp theo (theo thứ tự)
 
+0. Kết nối màn hình khách hàng FE với API, kiểm tra thêm/sửa/ngừng hoạt động bằng dữ liệu giả lập.
 1. Kiểm tra tích hợp FE/BE trên giao diện và đồng bộ nhiều tab.
 2. Áp dụng migration avatar và cấu hình signed upload preset Cloudinary trên môi trường kiểm thử, sau đó thử upload thật.
 3. Tạo Pull Request vào `develop` sau khi đồng bộ nhánh và chạy build theo quy trình.
