@@ -10,6 +10,7 @@ import com.team6.quanlyvemaybay.exception.GlobalExceptionHandler;
 import com.team6.quanlyvemaybay.service.AuthService;
 import com.team6.quanlyvemaybay.service.CloudinaryAvatarService;
 import com.team6.quanlyvemaybay.service.ChuyenBayService;
+import com.team6.quanlyvemaybay.service.GioiHanQuenMatKhauService;
 import com.team6.quanlyvemaybay.service.PhienLamMoiService;
 import com.team6.quanlyvemaybay.service.PasswordResetService;
 import jakarta.servlet.http.Cookie;
@@ -31,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -58,6 +60,9 @@ class AuthSecurityTest {
     private PasswordResetService passwordResetService;
 
     @MockitoBean
+    private GioiHanQuenMatKhauService gioiHanQuenMatKhauService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @MockitoBean
@@ -70,6 +75,7 @@ class AuthSecurityTest {
     void setUp() {
         when(phienLamMoiService.tao(anyLong(), anyBoolean())).thenReturn(
                 new PhienLamMoiService.KetQua("refresh-token", null, java.time.Instant.parse("2030-01-01T00:00:00Z"), false));
+        when(gioiHanQuenMatKhauService.choPhep(any(), any())).thenReturn(true);
     }
 
     @Test
@@ -200,6 +206,21 @@ class AuthSecurityTest {
                         .content("{\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"newPassword\":\"Newpass123\"}"))
                 .andExpect(status().isOk());
         verifyNoInteractions(jwtDecoder);
+    }
+
+    @Test
+    void passwordRecoveryRejectsRateLimitedRequestsBeforeSendingEmail() throws Exception {
+        when(gioiHanQuenMatKhauService.choPhep(any(), any())).thenReturn(false);
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                        .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("PASSWORD_RESET_RATE_LIMITED"))
+                .andExpect(jsonPath("$.details").isArray());
+        verify(gioiHanQuenMatKhauService).choPhep("user@example.com", "127.0.0.1");
+        verifyNoInteractions(passwordResetService);
     }
 
     @Test
