@@ -14,10 +14,8 @@
 
 - Mục 1 – Thanh toán giả lập luôn thành công: đã commit `5112c16`
   (`feat(payment): chi ghi nhan thanh toan khi PayPal xac nhan capture`).
-
-## Đã xong (chưa commit)
-
-- Mục 3 – Ảnh tin tức lớn hơn 1 MB bị lỗi:
+- Mục 3 – Ảnh tin tức lớn hơn 1 MB bị lỗi: đã commit `f5c7b5b`
+  (`fix(news): cau hinh multipart 5 MB va xu ly MaxUploadSizeExceededException`).
   - Nguyên nhân: `TinTucController` dự định giới hạn 5 MB (`MAX_IMAGE_BYTES`), nhưng
     `application.yml` không cấu hình `spring.servlet.multipart`, nên mặc định của Spring Boot
     (`max-file-size=1MB`) chặn ảnh > 1 MB ngay ở bước parse multipart, trước khi vào controller.
@@ -33,14 +31,14 @@
 
 ## Đang dở
 
-- Chưa commit mục 3 (chờ người dùng xem).
-- Chưa làm mục 2 và mục 4.
+- Không còn. Hai mục thuộc BE (mục 1 và mục 3) đã commit xong.
+- Mục 2 (xác nhận hủy vé) và mục 4 (giới hạn số khách) là phần FE, xem repo
+  `QuanLyPhongVeMayBay-FE` cùng tên nhánh.
 
 ## Việc tiếp theo (theo thứ tự)
 
-1. Người dùng review mục 3, rồi commit `fix(news): ...` cho riêng mục 3.
-2. Mục 2 – thêm bước xác nhận khi hủy vé.
-3. Mục 4 – thống nhất giới hạn số khách.
+1. Đẩy nhánh BE lên origin và mở PR vào `develop`.
+2. Trước khi mở PR nhớ `git rm` file tiến độ của nhánh.
 
 ## Quyết định đã chốt và lưu ý
 
@@ -58,4 +56,6 @@
   `~/.gradle`, đã lọc bỏ `-sources.jar`/`-javadoc.jar`): `EXIT=0`, 0 lỗi; `-Xlint:deprecation`
   không còn cảnh báo cho `GlobalExceptionHandler` sau khi đổi `PAYLOAD_TOO_LARGE` ->
   `CONTENT_TOO_LARGE`.
+- Xác minh lại 2026-12-01 (sau khi mục 3 đã commit): `javac` toàn bộ 173 file nguồn
+  `EXIT=0`, 0 lỗi; `-Xlint:deprecation` 0 cảnh báo.
 - Chưa chạy được `./gradlew build` (cần mạng để Gradle resolve plugin Spring Boot).
