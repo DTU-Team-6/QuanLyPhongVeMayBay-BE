@@ -10,37 +10,37 @@
 - Nhánh: `feature/hoan-thien-dat-ve-thanh-toan-tin-tuc`
 - Cập nhật lần cuối: 2026-12-01, agent Codex
 
+## Đã commit
+
+- Mục 1 – Thanh toán giả lập luôn thành công: đã commit `5112c16`
+  (`feat(payment): chi ghi nhan thanh toan khi PayPal xac nhan capture`).
+
 ## Đã xong (chưa commit)
 
-- Mục 1 – Thanh toán giả lập luôn thành công: viết lại `PayPalService` để chỉ ghi nhận
-  thành công khi PayPal xác nhận capture COMPLETED, hoặc khi bật rõ ràng chế độ mô phỏng
-  bằng `PAYPAL_SIMULATION_ENABLED=true`.
-  - `PaymentProperties`: bỏ client-id/secret và tmn-code/hash-secret test cứng (để rỗng),
-    thêm cờ `simulationEnabled` cho cả VNPay và PayPal.
-  - `application.yml`: client-id/secret, tmn-code/hash-secret mặc định rỗng; thêm
-    `simulation-enabled` đọc từ biến môi trường, mặc định `false`.
-  - `PayPalService`:
-    - Chưa cấu hình và không bật mô phỏng thì trả `503 PAYMENT_GATEWAY_NOT_CONFIGURED`.
-    - Capture gọi PayPal bằng order id thật đã lưu ở `maGiaoDichDoiTac`, không tin mã FE gửi.
-    - Đọc mã lỗi HTTP PayPal qua `PayPalApiException` (status + issue); 400/404/422 coi là
-      order bị từ chối (chưa thu tiền), lỗi khác giữ `CHO_XU_LY` để xác nhận lại.
-    - Xử lý capture PENDING, kiểm tra `reference_id` khớp giao dịch, idempotency khi đã
-      THANH_CONG, chặn capture cho đơn DA_HUY / DA_THANH_TOAN.
-    - Đổi import Jackson 2 (`com.fasterxml.jackson.databind`) sang Jackson 3
-      (`tools.jackson.databind`) cho đúng quy ước Spring Boot 4 của project; `asText` ->
-      `asString`; bắt thêm `tools.jackson.core.JacksonException` khi body lỗi không phải JSON.
+- Mục 3 – Ảnh tin tức lớn hơn 1 MB bị lỗi:
+  - Nguyên nhân: `TinTucController` dự định giới hạn 5 MB (`MAX_IMAGE_BYTES`), nhưng
+    `application.yml` không cấu hình `spring.servlet.multipart`, nên mặc định của Spring Boot
+    (`max-file-size=1MB`) chặn ảnh > 1 MB ngay ở bước parse multipart, trước khi vào controller.
+    FE đã validate 5 MB phía client nên lỗi thực tế xảy ra với ảnh từ 1–5 MB: FE cho qua
+    nhưng BE chặn ở 1 MB và trả 500 khó hiểu.
+  - `application.yml`: thêm `spring.servlet.multipart.max-file-size` (mặc định `5MB`,
+    biến môi trường `UPLOAD_MAX_FILE_SIZE`) và `max-request-size` (mặc định `6MB`,
+    biến `UPLOAD_MAX_REQUEST_SIZE`) để khớp đúng ý định 5 MB của controller.
+  - `GlobalExceptionHandler`: thêm handler cho `MaxUploadSizeExceededException` trả
+    `413 CONTENT_TOO_LARGE` với `code=FILE_TOO_LARGE` và detail "Kích thước ảnh tối đa là 5 MB"
+    (khớp message FE đang hiển thị qua `detail`), thay vì rơi vào handler `Exception` chung và
+    trả 500. Dùng `CONTENT_TOO_LARGE` thay cho `PAYLOAD_TOO_LARGE` (đã deprecated ở Spring 7).
 
 ## Đang dở
 
-- Chưa commit mục 1 (chờ người dùng xem).
-- Chưa làm mục 2, 3, 4.
+- Chưa commit mục 3 (chờ người dùng xem).
+- Chưa làm mục 2 và mục 4.
 
 ## Việc tiếp theo (theo thứ tự)
 
-1. Người dùng review mục 1, rồi commit `feat(payment): ...` cho riêng mục 1.
+1. Người dùng review mục 3, rồi commit `fix(news): ...` cho riêng mục 3.
 2. Mục 2 – thêm bước xác nhận khi hủy vé.
-3. Mục 3 – sửa lỗi ảnh tin tức > 1 MB.
-4. Mục 4 – thống nhất giới hạn số khách.
+3. Mục 4 – thống nhất giới hạn số khách.
 
 ## Quyết định đã chốt và lưu ý
 
@@ -52,6 +52,10 @@
 
 - Mạng trong sandbox bị chặn nên `./gradlew` không tải được wrapper/metadata.
 - Biên dịch bằng `javac` với classpath dựng từ cache `~/.gradle` (Jackson 2 + 3 đều có):
-  biên dịch toàn bộ 173 file nguồn `src/main/java` thành công, 192 .class, không lỗi,
+  biên dịch toàn bộ 173 file nguồn `src/main/java` thành công, không lỗi,
   `-Xlint:deprecation` không còn cảnh báo cho `PayPalService`.
+- Mục 3 (2026-12-01): biên dịch lại toàn bộ `src/main/java` bằng `javac` (classpath từ cache
+  `~/.gradle`, đã lọc bỏ `-sources.jar`/`-javadoc.jar`): `EXIT=0`, 0 lỗi; `-Xlint:deprecation`
+  không còn cảnh báo cho `GlobalExceptionHandler` sau khi đổi `PAYLOAD_TOO_LARGE` ->
+  `CONTENT_TOO_LARGE`.
 - Chưa chạy được `./gradlew build` (cần mạng để Gradle resolve plugin Spring Boot).

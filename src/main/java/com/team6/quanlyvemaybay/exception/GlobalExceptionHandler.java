@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.net.URI;
@@ -227,6 +228,22 @@ public class GlobalExceptionHandler {
                 "DATABASE_ERROR",
                 "Lỗi cơ sở dữ liệu",
                 "Không thể truy xuất dữ liệu từ hệ thống, vui lòng thử lại sau.",
+                request,
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ProblemDetail> handleMaxUploadSizeExceeded(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Tệp tải lên vượt quá giới hạn tại {}: {}", request.getRequestURI(), ex.getMessage());
+        return buildProblemResponse(
+                HttpStatus.CONTENT_TOO_LARGE,
+                "FILE_TOO_LARGE",
+                "Tệp quá lớn",
+                "Kích thước ảnh tối đa là 5 MB",
                 request,
                 List.of()
         );

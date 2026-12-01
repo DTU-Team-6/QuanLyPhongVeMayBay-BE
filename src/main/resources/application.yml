@@ -22,6 +22,12 @@ spring:
     init:
       mode: never
 
+  servlet:
+    multipart:
+      # Khớp với giới hạn 5 MB ở TinTucController; mặc định của Spring là 1 MB nên ảnh > 1 MB bị chặn trước khi vào controller.
+      max-file-size: ${UPLOAD_MAX_FILE_SIZE:5MB}
+      max-request-size: ${UPLOAD_MAX_REQUEST_SIZE:6MB}
+
 server:
   port: ${SERVER_PORT:8080}
 
