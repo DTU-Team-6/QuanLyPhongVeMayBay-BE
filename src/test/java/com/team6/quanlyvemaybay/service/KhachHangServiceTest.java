@@ -4,6 +4,7 @@ import com.team6.quanlyvemaybay.dto.common.PageResponse;
 import com.team6.quanlyvemaybay.dto.khachhang.CapNhatKhachHangRequest;
 import com.team6.quanlyvemaybay.dto.khachhang.KhachHangResponse;
 import com.team6.quanlyvemaybay.dto.khachhang.TaoKhachHangRequest;
+import com.team6.quanlyvemaybay.dto.khachhang.TieuChiTimKhachHang;
 import com.team6.quanlyvemaybay.dto.khachhang.XoaKhachHangResponse;
 import com.team6.quanlyvemaybay.entity.KhachHang;
 import com.team6.quanlyvemaybay.entity.NguoiDung;
@@ -57,16 +58,26 @@ class KhachHangServiceTest {
     void layDanhSachChuanHoaTuKhoaVaTraHoSoKhachHang() {
         KhachHang khachHang = taoKhachHang(7L, (byte) 0);
         Page<KhachHang> page = new PageImpl<>(List.of(khachHang), PageRequest.of(0, 10), 1);
-        when(khachHangRepository.findWithFilters("nguyen van", PageRequest.of(0, 10))).thenReturn(page);
+        when(khachHangRepository.findWithFilters("nguyen van", "TAT_CA", PageRequest.of(0, 10))).thenReturn(page);
 
-        PageResponse<KhachHangResponse> result = khachHangService.layDanhSach("  nguyen van  ", 0, 10);
+        PageResponse<KhachHangResponse> result = khachHangService.layDanhSach("  nguyen van  ", null, 0, 10);
 
-        verify(khachHangRepository).findWithFilters("nguyen van", PageRequest.of(0, 10));
+        verify(khachHangRepository).findWithFilters("nguyen van", "TAT_CA", PageRequest.of(0, 10));
         assertThat(result.content()).hasSize(1);
         assertThat(result.content().getFirst().id()).isEqualTo(7L);
         assertThat(result.content().getFirst().email()).isEqualTo("khach@example.com");
         assertThat(result.content().getFirst().cmndPassport()).isEqualTo("012345678901");
         assertThat(result.content().getFirst().trangThai()).isZero();
+    }
+
+    @Test
+    void layDanhSachChuyenTieuChiVaTuKhoaChoRepository() {
+        when(khachHangRepository.findWithFilters("an", "HO_TEN", PageRequest.of(1, 8)))
+                .thenReturn(Page.empty(PageRequest.of(1, 8)));
+
+        khachHangService.layDanhSach("  an  ", TieuChiTimKhachHang.HO_TEN, 1, 8);
+
+        verify(khachHangRepository).findWithFilters("an", "HO_TEN", PageRequest.of(1, 8));
     }
 
     @Test
