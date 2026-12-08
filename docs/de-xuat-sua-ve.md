@@ -1,5 +1,7 @@
 # Đề xuất thiết kế sửa thông tin riêng theo vé
 
+> **Tài liệu lịch sử:** đây là đề xuất tại thời điểm triển khai ban đầu, không phải hướng dẫn Flyway hiện hành. V1 và Flyway đã có trong nhánh này; xem [quy trình database hiện tại](../agents-docs/be/03-database.md). Baseline không thực hiện backfill dữ liệu cũ.
+
 ## Căn cứ đã kiểm tra
 
 - SRS v1.2, mục 6.6.1.11: nhân viên sửa **Tên Người đi** (bắt buộc, 10–50 ký tự) và **Email thanh toán** (bắt buộc, đúng định dạng). SRS không quy định sửa sau thanh toán.
