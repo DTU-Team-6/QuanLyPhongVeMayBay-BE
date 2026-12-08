@@ -2,6 +2,14 @@ spring:
   application:
     name: quanlyvemaybay
 
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    baseline-version: 1
+    user: ${FLYWAY_USER:${DB_USERNAME:root}}
+    password: ${FLYWAY_PASSWORD:${DB_PASSWORD:}}
+
   mail:
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
@@ -96,4 +104,3 @@ app:
       exchange-rate-usd: ${PAYPAL_EXCHANGE_RATE_USD:25400}
       return-url: ${PAYPAL_RETURN_URL:http://localhost:8080/api/v1/thanh-toan/paypal/capture}
       cancel-url: ${PAYPAL_CANCEL_URL:http://localhost:5173/thanh-toan/that-bai}
-
