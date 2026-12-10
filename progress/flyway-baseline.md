@@ -12,13 +12,13 @@
 ## Đang dở
 
 - Migration mới chưa được áp dụng hoặc kiểm thử trên database cô lập.
-- Frontend chưa chuyển sang hợp đồng API mới.
+- Frontend trên nhánh `feature/quan-ly-khach-hang` đã chuyển sang nhập mã và sửa thông báo tải hồ sơ; các thay đổi chưa commit theo yêu cầu người dùng.
+- Frontend đã build, 34 test hiện có thành công; đã kiểm tra giao diện bằng API giả lập cho cả hai trạng thái đăng nhập và hai trạng thái tải hồ sơ.
 
 ## Việc tiếp theo
 
-1. Cập nhật frontend nhập mã và điều hướng sau khi đặt lại mật khẩu.
-2. Sửa thông báo tải hồ sơ, chạy kiểm thử và build frontend.
-3. Kiểm thử migration và luồng đầu cuối trên môi trường cô lập.
+1. Kiểm thử migration và luồng đầu cuối với email trên môi trường cô lập.
+2. Người dùng kiểm tra và quyết định commit các thay đổi frontend.
 
 ## Quyết định đã chốt và lưu ý
 
