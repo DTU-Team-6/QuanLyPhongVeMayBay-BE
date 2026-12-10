@@ -7,13 +7,14 @@
 ## Đã xong (đã commit)
 
 - BE gửi mã sáu chữ số, giới hạn năm lần nhập sai, giữ refresh token hợp lệ của phiên hiện tại.
+- BE xác nhận mã trước khi cấp quyền đặt lại mật khẩu một lần qua cookie HttpOnly; không cần migration mới.
 - Kiểm thử mục tiêu BE và `./gradlew build -x test` thành công.
 
 ## Đang dở
 
 - Migration mới chưa được áp dụng hoặc kiểm thử trên database cô lập.
-- Frontend trên nhánh `feature/quan-ly-khach-hang` đã chuyển sang nhập mã và sửa thông báo tải hồ sơ; các thay đổi chưa commit theo yêu cầu người dùng.
-- Frontend đã build, 34 test hiện có thành công; đã kiểm tra giao diện bằng API giả lập cho cả hai trạng thái đăng nhập và hai trạng thái tải hồ sơ.
+- Frontend trên nhánh `feature/quan-ly-khach-hang` đã tách xác nhận mã ở trang quên mật khẩu khỏi trang nhập mật khẩu mới; các thay đổi chưa commit theo yêu cầu người dùng.
+- Frontend đã build, 34 test hiện có thành công; kiểm tra giao diện bằng API giả lập cho mã sai, mã đúng và cả hai trạng thái đăng nhập.
 
 ## Việc tiếp theo
 

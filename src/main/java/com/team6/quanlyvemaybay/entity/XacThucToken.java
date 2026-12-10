@@ -55,6 +55,7 @@ public class XacThucToken {
     public boolean isDaSuDung() { return daSuDung; }
     public Instant getHetHan() { return hetHan; }
     public int getSoLanThu() { return soLanThu; }
+    public void capNhatMaBam(String tokenHash) { this.tokenHash = tokenHash; }
     public void ghiNhanSai() {
         soLanThu++;
         if (soLanThu >= 5) daSuDung = true;

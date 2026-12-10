@@ -1,6 +1,7 @@
 package com.team6.quanlyvemaybay.service;
 
 import com.team6.quanlyvemaybay.dto.auth.ResetPasswordRequest;
+import com.team6.quanlyvemaybay.dto.auth.VerifyResetCodeRequest;
 import com.team6.quanlyvemaybay.entity.NguoiDung;
 import com.team6.quanlyvemaybay.entity.XacThucToken;
 import com.team6.quanlyvemaybay.exception.BusinessException;
@@ -18,10 +19,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -86,27 +91,46 @@ public class PasswordResetService {
     }
 
     @Transactional
-    public boolean reset(ResetPasswordRequest request, String refreshToken) {
-        if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "PASSWORD_TOO_LONG",
-                    "Mật khẩu không được vượt quá 72 byte khi mã hóa.");
-        }
+    public Optional<KetQuaXacNhan> verifyCode(VerifyResetCodeRequest request) {
         NguoiDung user = nguoiDungRepository.findByEmailForUpdate(request.email().strip().toLowerCase(Locale.ROOT))
                 .orElse(null);
-        if (user == null) return false;
+        if (user == null) return Optional.empty();
         if (!Byte.valueOf((byte) 1).equals(user.getTrangThai())
                 || user.getMatKhau() == null || user.getMatKhau().isBlank()) {
-            return false;
+            return Optional.empty();
         }
         XacThucToken token = tokenRepository
                 .findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(user.getId(), RESET)
                 .orElse(null);
-        if (token == null || !token.getHetHan().isAfter(Instant.now(clock))
+        if (token == null || token.isDaSuDung() || !token.getHetHan().isAfter(Instant.now(clock))
                 || !token.getTokenHash().startsWith("$2")) {
-            return false;
+            return Optional.empty();
         }
         if (!passwordEncoder.matches(request.code(), token.getTokenHash())) {
             token.ghiNhanSai();
+            return Optional.empty();
+        }
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String grant = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        token.capNhatMaBam(hashGrant(grant));
+        return Optional.of(new KetQuaXacNhan(grant, token.getHetHan()));
+    }
+
+    @Transactional
+    public boolean reset(ResetPasswordRequest request, String grant, String refreshToken) {
+        if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "PASSWORD_TOO_LONG",
+                    "Mật khẩu không được vượt quá 72 byte khi mã hóa.");
+        }
+        if (grant == null || !grant.matches("[A-Za-z0-9_-]{43}")) return false;
+        NguoiDung user = nguoiDungRepository.findByEmailForUpdate(request.email().strip().toLowerCase(Locale.ROOT))
+                .orElse(null);
+        if (user == null || !Byte.valueOf((byte) 1).equals(user.getTrangThai())
+                || user.getMatKhau() == null || user.getMatKhau().isBlank()) {
+            return false;
+        }
+        if (tokenRepository.suDungNeuHopLe(hashGrant(grant), user.getId(), RESET, Instant.now(clock)) != 1) {
             return false;
         }
         user.setMatKhau(passwordEncoder.encode(request.newPassword()));
@@ -115,6 +139,17 @@ public class PasswordResetService {
         phienLamMoiService.thuHoiNguoiDungNgoaiPhienHienTai(user.getId(), refreshToken);
         return true;
     }
+
+    private String hashGrant(String grant) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(("password-reset-verified:" + grant).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("Không hỗ trợ SHA-256.", exception);
+        }
+    }
+
+    public record KetQuaXacNhan(String grant, Instant hetHan) {}
 
     private BusinessException mailUnavailable() {
         return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "MAIL_UNAVAILABLE",

@@ -190,24 +190,56 @@ class AuthSecurityTest {
 
     @Test
     void passwordRecoveryAllowsAnonymousWithCsrfAndIgnoresExpiredAccessCookie() throws Exception {
-        when(passwordResetService.reset(any(), nullable(String.class))).thenReturn(true);
+        when(clock.instant()).thenReturn(java.time.Instant.parse("2026-11-19T00:00:00Z"));
+        when(passwordResetService.verifyCode(any())).thenReturn(java.util.Optional.of(
+                new PasswordResetService.KetQuaXacNhan("A".repeat(43), java.time.Instant.parse("2026-11-19T00:01:00Z"))));
+        when(passwordResetService.reset(any(), nullable(String.class), nullable(String.class))).thenReturn(true);
         mockMvc.perform(post("/api/v1/auth/forgot-password")
                         .cookie(new Cookie("access_token", "expired-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
                         .header("X-XSRF-TOKEN", "csrf-value")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"user@example.com\"}"))
                 .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/verify-reset-code")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\",\"code\":\"012345\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/auth/verify-reset-code")
+                        .cookie(new Cookie("access_token", "expired-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\",\"code\":\"012345\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("password_reset="),
+                        org.hamcrest.Matchers.containsString("HttpOnly"),
+                        org.hamcrest.Matchers.containsString("Max-Age=60"),
+                        org.hamcrest.Matchers.containsString("SameSite=Lax"))));
         mockMvc.perform(post("/api/v1/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"user@example.com\",\"code\":\"012345\",\"newPassword\":\"Newpass123\"}"))
+                        .content("{\"email\":\"user@example.com\",\"newPassword\":\"Newpass123\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .cookie(new Cookie("XSRF-TOKEN", "csrf-value"), new Cookie("password_reset", "A".repeat(43)))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\",\"newPassword\":\"Newpass123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("Max-Age=0")));
+        verifyNoInteractions(jwtDecoder);
+    }
+
+    @Test
+    void incorrectCodeDoesNotGrantPasswordReset() throws Exception {
+        when(passwordResetService.verifyCode(any())).thenReturn(java.util.Optional.empty());
+        mockMvc.perform(post("/api/v1/auth/verify-reset-code")
                         .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
                         .header("X-XSRF-TOKEN", "csrf-value")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"user@example.com\",\"code\":\"012345\",\"newPassword\":\"Newpass123\"}"))
-                .andExpect(status().isOk());
-        verifyNoInteractions(jwtDecoder);
+                        .content("{\"email\":\"user@example.com\",\"code\":\"999999\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PASSWORD_RESET_INVALID"))
+                .andExpect(header().doesNotExist("Set-Cookie"));
     }
 
     @Test

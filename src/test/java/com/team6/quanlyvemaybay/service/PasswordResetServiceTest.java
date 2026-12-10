@@ -1,6 +1,7 @@
 package com.team6.quanlyvemaybay.service;
 
 import com.team6.quanlyvemaybay.dto.auth.ResetPasswordRequest;
+import com.team6.quanlyvemaybay.dto.auth.VerifyResetCodeRequest;
 import com.team6.quanlyvemaybay.entity.NguoiDung;
 import com.team6.quanlyvemaybay.entity.XacThucToken;
 import com.team6.quanlyvemaybay.exception.BusinessException;
@@ -83,15 +84,25 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    void validCodeChangesPasswordAndRevokesOtherSessions() {
+    void validCodeGrantsOneTimeResetWithoutChangingPassword() {
         NguoiDung user = user();
+        XacThucToken token = token(NOW.plusSeconds(60));
         when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(user));
         when(tokens.findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(42L, XacThucToken.Loai.QUEN_MAT_KHAU))
-                .thenReturn(Optional.of(token(NOW.plusSeconds(60))));
-        assertTrue(service.reset(new ResetPasswordRequest("user@example.com", CODE, "Newpass123"), "current"));
+                .thenReturn(Optional.of(token));
+        var result = service.verifyCode(new VerifyResetCodeRequest("user@example.com", CODE)).orElseThrow();
+        assertTrue(result.grant().matches("[A-Za-z0-9_-]{43}"));
+        assertEquals(NOW.plusSeconds(60), result.hetHan());
+        assertNotEquals(result.grant(), token.getTokenHash());
+        assertEquals("old-hash", user.getMatKhau());
+        assertTrue(service.verifyCode(new VerifyResetCodeRequest("user@example.com", CODE)).isEmpty());
+        when(tokens.suDungNeuHopLe(eq(token.getTokenHash()), eq(42L), eq(XacThucToken.Loai.QUEN_MAT_KHAU), eq(NOW)))
+                .thenReturn(1, 0);
+        assertTrue(service.reset(new ResetPasswordRequest("user@example.com", "Newpass123"), result.grant(), "current"));
         assertTrue(encoder.matches("Newpass123", user.getMatKhau()));
         verify(tokens).thuHoiTheoNguoiDung(42L, XacThucToken.Loai.QUEN_MAT_KHAU);
         verify(sessions).thuHoiNguoiDungNgoaiPhienHienTai(42L, "current");
+        assertFalse(service.reset(new ResetPasswordRequest("user@example.com", "Newpass123"), result.grant(), "current"));
     }
 
     @Test
@@ -100,7 +111,7 @@ class PasswordResetServiceTest {
         when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(user));
         when(tokens.findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(42L, XacThucToken.Loai.QUEN_MAT_KHAU))
                 .thenReturn(Optional.of(token(NOW)));
-        assertFalse(service.reset(new ResetPasswordRequest("user@example.com", CODE, "Newpass123"), null));
+        assertTrue(service.verifyCode(new VerifyResetCodeRequest("user@example.com", CODE)).isEmpty());
         verify(users, never()).save(any());
         verifyNoInteractions(sessions);
     }
@@ -113,10 +124,22 @@ class PasswordResetServiceTest {
         when(tokens.findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(42L, XacThucToken.Loai.QUEN_MAT_KHAU))
                 .thenReturn(Optional.of(token));
         for (int i = 0; i < 5; i++) {
-            assertFalse(service.reset(new ResetPasswordRequest("user@example.com", "999999", "Newpass123"), null));
+            assertTrue(service.verifyCode(new VerifyResetCodeRequest("user@example.com", "999999")).isEmpty());
         }
         assertEquals(5, token.getSoLanThu());
         assertTrue(token.isDaSuDung());
+        verify(users, never()).save(any());
+        verifyNoInteractions(sessions);
+    }
+
+    @Test
+    void resetRequiresAnUnexpiredGrantForTheSpecifiedAccount() {
+        assertFalse(service.reset(new ResetPasswordRequest("user@example.com", "Newpass123"), null, null));
+        NguoiDung other = user();
+        other.setId(43L);
+        when(users.findByEmailForUpdate("other@example.com")).thenReturn(Optional.of(other));
+        assertFalse(service.reset(new ResetPasswordRequest("other@example.com", "Newpass123"), "A".repeat(43), null));
+        verify(tokens).suDungNeuHopLe(anyString(), eq(43L), eq(XacThucToken.Loai.QUEN_MAT_KHAU), eq(NOW));
         verify(users, never()).save(any());
         verifyNoInteractions(sessions);
     }
