@@ -1,0 +1,2 @@
+ALTER TABLE xac_thuc_token
+    ADD COLUMN so_lan_thu SMALLINT UNSIGNED NOT NULL DEFAULT 0;

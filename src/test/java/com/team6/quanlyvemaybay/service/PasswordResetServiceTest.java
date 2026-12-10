@@ -15,14 +15,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.HexFormat;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,10 +30,10 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class PasswordResetServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-19T00:00:00Z");
-    private static final String TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    private static final String CODE = "012345";
     @Mock private NguoiDungRepository users;
     @Mock private XacThucTokenRepository tokens;
-    @Mock private PasswordEncoder encoder;
+    private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     @Mock private PhienLamMoiService sessions;
     @Mock private JavaMailSender mail;
     private PasswordResetService service;
@@ -43,12 +41,11 @@ class PasswordResetServiceTest {
     @BeforeEach
     void setUp() {
         service = new PasswordResetService(users, tokens, encoder, sessions, Optional.of(mail),
-                Clock.fixed(NOW, ZoneOffset.UTC), "sender@example.com", "smtp.example.com",
-                "https://example.com");
+                Clock.fixed(NOW, ZoneOffset.UTC), "sender@example.com", "smtp.example.com");
     }
 
     @Test
-    void requestStoresHashAndSendsExpiringLink() throws Exception {
+    void requestStoresHashAndSendsExpiringCode() {
         NguoiDung user = user();
         when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(user));
         service.requestReset(" User@example.com ");
@@ -58,12 +55,11 @@ class PasswordResetServiceTest {
         verify(tokens).saveAndFlush(stored.capture());
         verify(mail).send(sent.capture());
         String text = sent.getValue().getText();
-        String token = text.substring(text.indexOf('#') + 1).split("\\s")[0];
-        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(token.getBytes(StandardCharsets.UTF_8)));
-        assertEquals(hash, stored.getValue().getTokenHash());
+        String code = text.split("\\n\\n")[1];
+        assertTrue(code.matches("[0-9]{6}"));
+        assertTrue(encoder.matches(code, stored.getValue().getTokenHash()));
         assertEquals(NOW.plusSeconds(900), stored.getValue().getHetHan());
-        assertTrue(text.contains("https://example.com/dat-lai-mat-khau#" + token));
+        assertFalse(text.contains("https://"));
         verify(tokens).thuHoiTheoNguoiDung(42L, XacThucToken.Loai.QUEN_MAT_KHAU);
     }
 
@@ -87,31 +83,46 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    void validTokenChangesPasswordAndRevokesSessionsAndOtherLinks() {
+    void validCodeChangesPasswordAndRevokesOtherSessions() {
         NguoiDung user = user();
-        when(tokens.findByTokenHash(anyString())).thenReturn(Optional.of(
-                new XacThucToken(42L, "hash", XacThucToken.Loai.QUEN_MAT_KHAU, NOW.plusSeconds(60))));
-        when(users.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
-        when(tokens.suDungNeuHopLe(anyString(), eq(42L), eq(XacThucToken.Loai.QUEN_MAT_KHAU), eq(NOW))).thenReturn(1);
-        when(encoder.encode("Newpass123")).thenReturn("new-hash");
-        service.reset(new ResetPasswordRequest(TOKEN, "Newpass123"));
-        assertEquals("new-hash", user.getMatKhau());
+        when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(user));
+        when(tokens.findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(42L, XacThucToken.Loai.QUEN_MAT_KHAU))
+                .thenReturn(Optional.of(token(NOW.plusSeconds(60))));
+        assertTrue(service.reset(new ResetPasswordRequest("user@example.com", CODE, "Newpass123"), "current"));
+        assertTrue(encoder.matches("Newpass123", user.getMatKhau()));
         verify(tokens).thuHoiTheoNguoiDung(42L, XacThucToken.Loai.QUEN_MAT_KHAU);
-        verify(sessions).thuHoiNguoiDung(42L);
+        verify(sessions).thuHoiNguoiDungNgoaiPhienHienTai(42L, "current");
     }
 
     @Test
-    void consumedOrExpiredTokenCannotChangePassword() {
+    void expiredCodeCannotChangePassword() {
         NguoiDung user = user();
-        when(tokens.findByTokenHash(anyString())).thenReturn(Optional.of(
-                new XacThucToken(42L, "hash", XacThucToken.Loai.QUEN_MAT_KHAU, NOW)));
-        when(users.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
-        when(tokens.suDungNeuHopLe(anyString(), eq(42L), eq(XacThucToken.Loai.QUEN_MAT_KHAU), eq(NOW))).thenReturn(0);
-        BusinessException error = assertThrows(BusinessException.class,
-                () -> service.reset(new ResetPasswordRequest(TOKEN, "Newpass123")));
-        assertEquals("PASSWORD_RESET_INVALID", error.getCode());
+        when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(user));
+        when(tokens.findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(42L, XacThucToken.Loai.QUEN_MAT_KHAU))
+                .thenReturn(Optional.of(token(NOW)));
+        assertFalse(service.reset(new ResetPasswordRequest("user@example.com", CODE, "Newpass123"), null));
         verify(users, never()).save(any());
         verifyNoInteractions(sessions);
+    }
+
+    @Test
+    void fiveWrongCodesInvalidateTheCode() {
+        NguoiDung user = user();
+        XacThucToken token = token(NOW.plusSeconds(60));
+        when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(user));
+        when(tokens.findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(42L, XacThucToken.Loai.QUEN_MAT_KHAU))
+                .thenReturn(Optional.of(token));
+        for (int i = 0; i < 5; i++) {
+            assertFalse(service.reset(new ResetPasswordRequest("user@example.com", "999999", "Newpass123"), null));
+        }
+        assertEquals(5, token.getSoLanThu());
+        assertTrue(token.isDaSuDung());
+        verify(users, never()).save(any());
+        verifyNoInteractions(sessions);
+    }
+
+    private XacThucToken token(Instant expires) {
+        return new XacThucToken(42L, encoder.encode(CODE), XacThucToken.Loai.QUEN_MAT_KHAU, expires);
     }
 
     private NguoiDung user() {

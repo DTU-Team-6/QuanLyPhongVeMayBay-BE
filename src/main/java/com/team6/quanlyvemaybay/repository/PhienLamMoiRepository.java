@@ -19,4 +19,8 @@ public interface PhienLamMoiRepository extends JpaRepository<PhienLamMoi, Long> 
     @Modifying
     @Query("update PhienLamMoi p set p.daThuHoi = true where p.nguoiDungId = :nguoiDungId")
     int thuHoiNguoiDung(@Param("nguoiDungId") Long nguoiDungId);
+
+    @Modifying
+    @Query("update PhienLamMoi p set p.daThuHoi = true where p.nguoiDungId = :nguoiDungId and p.nhomPhien <> :nhom")
+    int thuHoiNguoiDungNgoaiNhom(@Param("nguoiDungId") Long nguoiDungId, @Param("nhom") String nhom);
 }

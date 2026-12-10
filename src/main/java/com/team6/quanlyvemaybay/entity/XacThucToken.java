@@ -36,6 +36,9 @@ public class XacThucToken {
     @Column(name = "het_han", nullable = false)
     private Instant hetHan;
 
+    @Column(name = "so_lan_thu", nullable = false)
+    private int soLanThu;
+
     protected XacThucToken() {
     }
 
@@ -51,4 +54,9 @@ public class XacThucToken {
     public Loai getLoaiToken() { return loaiToken; }
     public boolean isDaSuDung() { return daSuDung; }
     public Instant getHetHan() { return hetHan; }
+    public int getSoLanThu() { return soLanThu; }
+    public void ghiNhanSai() {
+        soLanThu++;
+        if (soLanThu >= 5) daSuDung = true;
+    }
 }

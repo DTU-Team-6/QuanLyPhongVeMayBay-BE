@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
@@ -189,6 +190,7 @@ class AuthSecurityTest {
 
     @Test
     void passwordRecoveryAllowsAnonymousWithCsrfAndIgnoresExpiredAccessCookie() throws Exception {
+        when(passwordResetService.reset(any(), nullable(String.class))).thenReturn(true);
         mockMvc.perform(post("/api/v1/auth/forgot-password")
                         .cookie(new Cookie("access_token", "expired-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
                         .header("X-XSRF-TOKEN", "csrf-value")
@@ -197,13 +199,13 @@ class AuthSecurityTest {
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"newPassword\":\"Newpass123\"}"))
+                        .content("{\"email\":\"user@example.com\",\"code\":\"012345\",\"newPassword\":\"Newpass123\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/auth/reset-password")
                         .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
                         .header("X-XSRF-TOKEN", "csrf-value")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"newPassword\":\"Newpass123\"}"))
+                        .content("{\"email\":\"user@example.com\",\"code\":\"012345\",\"newPassword\":\"Newpass123\"}"))
                 .andExpect(status().isOk());
         verifyNoInteractions(jwtDecoder);
     }

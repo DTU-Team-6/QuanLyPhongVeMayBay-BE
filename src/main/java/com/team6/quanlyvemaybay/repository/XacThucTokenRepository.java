@@ -12,6 +12,9 @@ import java.util.Optional;
 public interface XacThucTokenRepository extends JpaRepository<XacThucToken, Long> {
     Optional<XacThucToken> findByTokenHash(String tokenHash);
 
+    Optional<XacThucToken> findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(
+            Long userId, XacThucToken.Loai loaiToken);
+
     @Modifying
     @Query("update XacThucToken t set t.daSuDung = true where t.tokenHash = :hash and t.userId = :userId and t.loaiToken = :loai and t.daSuDung = false and t.hetHan > :now")
     int suDungNeuHopLe(@Param("hash") String hash, @Param("userId") Long userId,

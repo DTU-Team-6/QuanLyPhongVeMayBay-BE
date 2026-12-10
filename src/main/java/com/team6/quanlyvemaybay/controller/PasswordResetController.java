@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,8 +40,12 @@ public class PasswordResetController {
     }
 
     @PostMapping("/reset-password")
-    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        service.reset(request);
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+            @CookieValue(name = "refresh_token", required = false) String refreshToken) {
+        if (!service.reset(request, refreshToken)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "PASSWORD_RESET_INVALID",
+                    "Mã khôi phục không hợp lệ hoặc đã hết hạn.");
+        }
         return ResponseEntity.ok(ApiResponse.ok(null, "Đặt lại mật khẩu thành công."));
     }
 }

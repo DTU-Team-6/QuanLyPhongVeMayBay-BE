@@ -78,6 +78,9 @@ Theo **RFC 9457** (`application/problem+json`, gồm `type`, `title`, `status`, 
 
 - Mỗi email tối đa một yêu cầu trong 60 giây và mỗi IP tối đa 10 yêu cầu trong cửa sổ cố định 15 phút tính từ yêu cầu đầu tiên; giới hạn áp dụng cả cho email không tồn tại. Qua ranh giới hai cửa sổ, số yêu cầu trong khoảng 15 phút bất kỳ có thể vượt 10. Vượt giới hạn trả HTTP 429 `PASSWORD_RESET_RATE_LIMITED`.
 - Lưu giới hạn trong database tương thích MySQL để các instance dùng chung và giữ trạng thái sau khi khởi động lại; chỉ lưu mã băm email/IP. Địa chỉ IP là địa chỉ kết nối trực tiếp, không tin header do client gửi.
+- Email chứa mã 6 chữ số dùng một lần, hết hạn sau 15 phút. Mã được lưu dưới dạng BCrypt và bị vô hiệu sau 5 lần nhập sai; gửi mã mới vô hiệu mã trước.
+- API đặt lại nhận email, mã và mật khẩu mới. Sau khi thành công, thu hồi refresh token của tài khoản trừ phiên hiện tại nếu cookie refresh hợp lệ thuộc cùng tài khoản; access token đã cấp ở các phiên khác vẫn còn hiệu lực đến khi hết hạn.
+- Luồng mới không sử dụng các liên kết đặt lại mật khẩu đã gửi trước khi cập nhật.
 
 ## Đã chốt: testing
 

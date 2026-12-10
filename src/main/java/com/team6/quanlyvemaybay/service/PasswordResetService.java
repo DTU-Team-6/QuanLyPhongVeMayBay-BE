@@ -18,14 +18,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -41,15 +37,13 @@ public class PasswordResetService {
     private final Clock clock;
     private final String mailFrom;
     private final String mailHost;
-    private final String frontendUrl;
     private final SecureRandom random = new SecureRandom();
 
     public PasswordResetService(NguoiDungRepository nguoiDungRepository, XacThucTokenRepository tokenRepository,
                                 PasswordEncoder passwordEncoder, PhienLamMoiService phienLamMoiService,
                                 Optional<JavaMailSender> mailSender, Clock clock,
                                 @Value("${app.auth.mail-from:}") String mailFrom,
-                                @Value("${spring.mail.host:}") String mailHost,
-                                @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
+                                @Value("${spring.mail.host:}") String mailHost) {
         this.nguoiDungRepository = nguoiDungRepository;
         this.tokenRepository = tokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -58,7 +52,6 @@ public class PasswordResetService {
         this.clock = clock;
         this.mailFrom = mailFrom;
         this.mailHost = mailHost;
-        this.frontendUrl = frontendUrl.split(",")[0].trim().replaceAll("/+$", "");
     }
 
     @Transactional
@@ -73,18 +66,16 @@ public class PasswordResetService {
             return;
         }
 
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         tokenRepository.thuHoiTheoNguoiDung(user.getId(), RESET);
-        tokenRepository.saveAndFlush(new XacThucToken(user.getId(), hash(token), RESET,
+        tokenRepository.saveAndFlush(new XacThucToken(user.getId(), passwordEncoder.encode(code), RESET,
                 Instant.now(clock).plus(Duration.ofMinutes(15))));
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailFrom);
         message.setTo(user.getTaiKhoanEmail());
         message.setSubject("Đặt lại mật khẩu Vân Việt");
-        message.setText("Bạn đã yêu cầu đặt lại mật khẩu. Liên kết chỉ dùng một lần và hết hạn sau 15 phút:\n\n"
-                + frontendUrl + "/dat-lai-mat-khau#" + token
+        message.setText("Bạn đã yêu cầu đặt lại mật khẩu. Mã chỉ dùng một lần và hết hạn sau 15 phút:\n\n"
+                + code
                 + "\n\nNếu bạn không yêu cầu, hãy bỏ qua email này.");
         try {
             mailSender.orElseThrow(this::mailUnavailable).send(message);
@@ -95,39 +86,34 @@ public class PasswordResetService {
     }
 
     @Transactional
-    public void reset(ResetPasswordRequest request) {
+    public boolean reset(ResetPasswordRequest request, String refreshToken) {
         if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "PASSWORD_TOO_LONG",
                     "Mật khẩu không được vượt quá 72 byte khi mã hóa.");
         }
-        String tokenHash = hash(request.token());
-        XacThucToken initial = tokenRepository.findByTokenHash(tokenHash).orElseThrow(this::invalidToken);
-        NguoiDung user = nguoiDungRepository.findByIdForUpdate(initial.getUserId()).orElseThrow(this::invalidToken);
+        NguoiDung user = nguoiDungRepository.findByEmailForUpdate(request.email().strip().toLowerCase(Locale.ROOT))
+                .orElse(null);
+        if (user == null) return false;
         if (!Byte.valueOf((byte) 1).equals(user.getTrangThai())
                 || user.getMatKhau() == null || user.getMatKhau().isBlank()) {
-            throw invalidToken();
+            return false;
         }
-        if (tokenRepository.suDungNeuHopLe(tokenHash, user.getId(), RESET, Instant.now(clock)) != 1) {
-            throw invalidToken();
+        XacThucToken token = tokenRepository
+                .findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(user.getId(), RESET)
+                .orElse(null);
+        if (token == null || !token.getHetHan().isAfter(Instant.now(clock))
+                || !token.getTokenHash().startsWith("$2")) {
+            return false;
+        }
+        if (!passwordEncoder.matches(request.code(), token.getTokenHash())) {
+            token.ghiNhanSai();
+            return false;
         }
         user.setMatKhau(passwordEncoder.encode(request.newPassword()));
         nguoiDungRepository.save(user);
         tokenRepository.thuHoiTheoNguoiDung(user.getId(), RESET);
-        phienLamMoiService.thuHoiNguoiDung(user.getId());
-    }
-
-    private String hash(String token) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("Không hỗ trợ SHA-256.", exception);
-        }
-    }
-
-    private BusinessException invalidToken() {
-        return new BusinessException(HttpStatus.BAD_REQUEST, "PASSWORD_RESET_INVALID",
-                "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
+        phienLamMoiService.thuHoiNguoiDungNgoaiPhienHienTai(user.getId(), refreshToken);
+        return true;
     }
 
     private BusinessException mailUnavailable() {
