@@ -1,0 +1,5 @@
+# Image chỉ để chạy migration: Flyway CLI + các file SQL trong repo
+FROM flyway/flyway:12
+COPY src/main/resources/db/migration /flyway/sql
+# Cấu hình kết nối (FLYWAY_URL, FLYWAY_USER, FLYWAY_PASSWORD) truyền qua biến môi trường lúc chạy
+CMD ["migrate"]

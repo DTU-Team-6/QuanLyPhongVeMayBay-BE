@@ -8,7 +8,7 @@
 - Thành công: HTTP 200, `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="ve-{id}.pdf"` và body là byte PDF.
 - Lỗi: HTTP 400 (`INVALID_TICKET_ID`), 401 (`UNAUTHORIZED`), 403 (`ACCESS_DENIED`), 404 (`TICKET_NOT_FOUND`), 409 (`TICKET_SNAPSHOT_MISSING`). Lỗi trả `application/problem+json`.
 
-PDF dùng tên và email snapshot trên chính vé; không in `gia_goc`. API không thay đổi vé hoặc cờ `da_in_ve`. Cần áp dụng hai migration snapshot của Task 3 trước khi chạy trên database khác; không tự baseline database hiện có.
+PDF dùng tên và email snapshot trên chính vé; không in `gia_goc`. API không thay đổi vé hoặc cờ `da_in_ve`. Cấu trúc snapshot nằm trong V1; với database có dữ liệu phải xác minh dữ liệu snapshot riêng vì baseline không thực hiện backfill. Không tự baseline database hiện có.
 
 Ví dụ gọi bằng HTTP client sau khi đăng nhập nhân viên:
 

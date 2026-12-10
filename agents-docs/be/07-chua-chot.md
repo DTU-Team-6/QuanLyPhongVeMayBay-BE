@@ -71,14 +71,24 @@ Theo **RFC 9457** (`application/problem+json`, gồm `type`, `title`, `status`, 
 ## Đã chốt: refresh token
 
 - Lưu **hash** của refresh token trong database; không lưu token gốc.
-- Phải có **migration mới** cho bảng quản lý refresh token.
+- Bảng quản lý refresh token đã nằm trong `V1`; thay đổi schema tiếp theo cần migration mới.
 - Hỗ trợ **rotation**, **revoke** và **phát hiện reuse**.
+
+## Đã chốt: giới hạn quên mật khẩu
+
+- Mỗi email tối đa một yêu cầu trong 60 giây và mỗi IP tối đa 10 yêu cầu trong cửa sổ cố định 15 phút tính từ yêu cầu đầu tiên; giới hạn áp dụng cả cho email không tồn tại. Qua ranh giới hai cửa sổ, số yêu cầu trong khoảng 15 phút bất kỳ có thể vượt 10. Vượt giới hạn trả HTTP 429 `PASSWORD_RESET_RATE_LIMITED`.
+- Lưu giới hạn trong database tương thích MySQL để các instance dùng chung và giữ trạng thái sau khi khởi động lại; chỉ lưu mã băm email/IP. Địa chỉ IP là địa chỉ kết nối trực tiếp, không tin header do client gửi.
+- Email chứa mã 6 chữ số dùng một lần, hết hạn sau 15 phút. Mã được lưu dưới dạng BCrypt và bị vô hiệu sau 5 lần nhập sai; gửi mã mới vô hiệu mã trước.
+- `POST /api/v1/auth/verify-reset-code` xác nhận email và mã, sau đó đổi mã thành quyền đặt lại dùng một lần trong cookie `password_reset` HttpOnly, SameSite=Lax, Secure trên HTTPS; quyền này không kéo dài hạn của mã. `POST /api/v1/auth/reset-password` nhận email và mật khẩu mới, đồng thời xác thực cookie đó.
+- Mật khẩu mới phải khác mật khẩu hiện tại; nếu trùng, trả `PASSWORD_UNCHANGED` và quyền đặt lại vẫn có thể được dùng lại trước khi hết hạn.
+- Sau khi đặt lại thành công, thu hồi refresh token của tài khoản trừ phiên hiện tại nếu cookie refresh hợp lệ thuộc cùng tài khoản; access token đã cấp ở các phiên khác vẫn còn hiệu lực đến khi hết hạn.
+- Luồng mới không sử dụng các liên kết đặt lại mật khẩu đã gửi trước khi cập nhật.
 
 ## Đã chốt: testing
 
 - Hiện tại giữ nguyên cấu hình database test đang có.
 - Không viết test ghi hoặc xoá dữ liệu trên database dev.
-- Chưa triển khai Testcontainers; đây là task riêng, chỉ làm khi được yêu cầu. Lúc đó máy cần Docker (xem `02-dung-moi-truong.md`) và nên dùng cùng phiên bản MySQL với dev (9.7.4); kiểm tra image có tag đó trước khi dùng.
+- Chưa triển khai Testcontainers; đây là task riêng, chỉ làm khi được yêu cầu. Lúc đó máy cần Docker (xem `02-dung-moi-truong.md`); lựa chọn database/image kiểm thử phải xét TiDB dùng chung và kiểm tra tag trước khi dùng.
 
 ## Đã chốt: quy tắc thực hiện
 

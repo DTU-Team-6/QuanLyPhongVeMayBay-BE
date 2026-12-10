@@ -1,0 +1,21 @@
+# Không đưa secret và file thừa vào image
+.env
+.env.*
+!.env.example
+
+.git
+.gitignore
+.github
+.gradle
+build
+bin
+out
+
+.vscode
+.idea
+*.iml
+
+agents-docs
+docs
+progress
+*.md
