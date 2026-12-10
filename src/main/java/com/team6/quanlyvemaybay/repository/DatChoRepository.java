@@ -32,7 +32,7 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
             where dc.id > :afterId and dc.ngayDat <= :cutoff
               and dc.trangThai = com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho.CHO_THANH_TOAN
               and not exists (select t.id from ThanhToan t where t.datCho = dc and
-            """ + ThanhToanRepository.PENDING_EXTERNAL_PAYMENT + ") order by dc.id")
+            """ + ThanhToanRepository.BLOCKING_PAYMENT + ") order by dc.id")
     List<Long> findExpiredHoldIds(@Param("afterId") long afterId, @Param("cutoff") LocalDateTime cutoff,
                                   Pageable pageable);
 

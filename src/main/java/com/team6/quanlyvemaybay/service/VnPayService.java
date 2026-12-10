@@ -79,6 +79,8 @@ public class VnPayService {
         ThanhToan current = blocking.isEmpty() ? null : blocking.getFirst();
         if (current != null && (blocking.size() != 1 || simulate
                 || current.getPhuongThuc() != PhuongThucThanhToan.VNPAY
+                || current.getTrangThai() != TrangThaiThanhToan.CHO_XU_LY
+                || DoiSoatThanhToanService.canDoiSoat(current)
                 || !current.getThoiGianThanhToan().plusMinutes(PAYMENT_VALID_MINUTES).isAfter(now)
                 || current.getSoTien().compareTo(datCho.getTongGiaBan()) != 0)) {
             throw DoiSoatThanhToanService.paymentInProgress();
@@ -164,13 +166,19 @@ public class VnPayService {
             throw invalidSignature();
         }
         ThanhToan payment = lockPayment(reference);
-        verifyAmount(payment, params.get("vnp_Amount"));
         String responseCode = params.get("vnp_ResponseCode");
         String transactionStatus = params.get("vnp_TransactionStatus");
         if (!StringUtils.hasText(responseCode) || !StringUtils.hasText(transactionStatus)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "MISSING_PAYMENT_STATUS", "Thiếu trạng thái giao dịch VNPay.");
         }
 
+        String partnerId = params.get("vnp_TransactionNo");
+        if ("04".equals(transactionStatus) || "07".equals(transactionStatus) || "07".equals(responseCode)) {
+            danhDauBatThuong(payment, partnerId, "04".equals(transactionStatus) ? "04" : "07");
+            return;
+        }
+
+        verifyAmount(payment, params.get("vnp_Amount"));
         boolean paid = "00".equals(responseCode) && "00".equals(transactionStatus);
         if (payment.getTrangThai() != TrangThaiThanhToan.CHO_XU_LY
                 && !(paid && payment.getTrangThai() == TrangThaiThanhToan.THAT_BAI)) {
@@ -178,7 +186,7 @@ public class VnPayService {
                     "Kết quả giao dịch đã được ghi nhận.");
         }
         if (paid || "02".equals(transactionStatus)) {
-            recordResult(payment, paid, params.get("vnp_TransactionNo"), paid ? "Thanh toán qua VNPay thành công"
+            recordResult(payment, paid, partnerId, paid ? "Thanh toán qua VNPay thành công"
                     : "Thanh toán VNPay không thành công (mã " + responseCode + ")");
         }
     }
@@ -186,15 +194,36 @@ public class VnPayService {
     @Transactional
     public void reconcile(String reference, VnPayQueryClient.Result outcome) {
         ThanhToan payment = lockPayment(reference);
-        if (outcome.paid()) {
+        if (outcome.outcome() == VnPayQueryClient.Outcome.REVIEW) {
+            danhDauBatThuong(payment, outcome.partnerId(), outcome.reviewCode());
+            return;
+        }
+        if (outcome.outcome() == VnPayQueryClient.Outcome.NOT_FOUND && DoiSoatThanhToanService.canDoiSoat(payment)) {
+            // Kết quả không tìm thấy không đủ để bỏ dấu của một giao dịch đã báo bất thường.
+            return;
+        }
+        boolean paid = outcome.outcome() == VnPayQueryClient.Outcome.PAID;
+        if (paid) {
             verifyAmount(payment, outcome.amount());
         }
         if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY
-                || (outcome.paid() && payment.getTrangThai() == TrangThaiThanhToan.THAT_BAI)) {
-            recordResult(payment, outcome.paid(), outcome.partnerId(), outcome.paid()
+                || (paid && payment.getTrangThai() == TrangThaiThanhToan.THAT_BAI)) {
+            recordResult(payment, paid, outcome.partnerId(), paid
                     ? "Đã xác nhận khoản thu bằng truy vấn VNPay"
                     : "VNPay xác nhận giao dịch đã hết hạn hoặc thất bại");
         }
+    }
+
+    private static void danhDauBatThuong(ThanhToan payment, String partnerId, String code) {
+        if (payment.getTrangThai() == TrangThaiThanhToan.DA_HOAN_TIEN) {
+            return;
+        }
+        if (payment.getTrangThai() == TrangThaiThanhToan.THAT_BAI) {
+            payment.setTrangThai(TrangThaiThanhToan.CHO_XU_LY);
+        }
+        String reason = "04".equals(code) ? "VNPay báo giao dịch đảo (04)."
+                : "VNPay báo giao dịch cần kiểm tra bất thường (07).";
+        DoiSoatThanhToanService.danhDauChoDoiSoat(payment, partnerId, reason);
     }
 
     private ThanhToan lockPayment(String reference) {

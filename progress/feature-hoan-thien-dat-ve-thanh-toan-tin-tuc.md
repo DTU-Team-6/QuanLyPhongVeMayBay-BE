@@ -80,3 +80,10 @@
 - Đơn bỏ dở hết hạn sau 30 phút mặc định. Tác vụ định kỳ dùng luồng hủy hiện có để trả ghế. Đơn có giao dịch chưa rõ kết quả vẫn chờ cổng đối soát.
 - PayPal trả trạng thái chưa duyệt và chưa có capture sẽ bỏ khóa để khách hủy hoặc bắt đầu giao dịch mới. Lịch sử đơn đã thanh toán lấy giao dịch thành công đã ghi vào đơn.
 - `gradlew.bat build` đạt 222/222 test. Đã kiểm tra giữ chỗ, quyền theo ID, đơn tại quầy, PayPal chưa duyệt và lịch sử thanh toán. Các tác vụ tự động bị tắt trong kiểm thử để tránh cập nhật dữ liệu dev.
+
+### Chọn đơn và xác nhận khoản thu
+
+- Thêm truy vấn theo ID cho đơn chờ thanh toán, vẫn kiểm tra quyền chủ đơn và thời hạn giữ ghế.
+- PayPal đối chiếu báo giá USD đã lưu với đơn trên cổng trước khi capture và với khoản thực thu trước khi xuất vé. Khoản lệch hoặc thiếu báo giá cần được phòng vé đối soát.
+- PayPal đã duyệt nhưng không thể thu và VNPay báo đảo hoặc bất thường xuất hiện trong danh sách đối soát. Giữ khóa nếu khoản thu vẫn chưa rõ hoặc cần xử lý trước khi thanh toán lại.
+- `gradlew.bat build` đạt 231/231 test. Các kết quả cổng dùng trong kiểm thử là dữ liệu mô phỏng.

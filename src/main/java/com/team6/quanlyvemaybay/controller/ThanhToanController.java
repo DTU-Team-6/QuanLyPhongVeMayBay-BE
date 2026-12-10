@@ -154,6 +154,12 @@ public class ThanhToanController {
         return ResponseEntity.ok(ApiResponse.ok(history, "Lấy lịch sử giao dịch thành công"));
     }
 
+    @Operation(summary = "Lấy đúng đơn đặt chỗ đang chờ thanh toán theo ID")
+    @GetMapping("/dat-cho/{id}")
+    public ApiResponse<TransactionHistoryDto> getPendingBooking(@PathVariable Long id) {
+        return ApiResponse.ok(thanhToanService.getPendingBooking(id), "Lấy đơn đặt chỗ thành công");
+    }
+
     private String extractClientIp(HttpServletRequest request) {
         String xf = request.getHeader("X-Forwarded-For");
         if (xf != null && !xf.isBlank()) {

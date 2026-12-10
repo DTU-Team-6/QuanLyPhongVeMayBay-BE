@@ -42,7 +42,9 @@ class VnPayQueryClient {
         this.properties = properties;
     }
 
-    record Result(boolean paid, String amount, String partnerId) {}
+    enum Outcome { PAID, FAILED, NOT_FOUND, REVIEW }
+
+    record Result(Outcome outcome, String amount, String partnerId, String reviewCode) {}
 
     Optional<Result> queryExpired(String reference, LocalDateTime created) throws IOException, InterruptedException {
         PaymentProperties.VnPayProperties config = properties.getVnpay();
@@ -92,13 +94,20 @@ class VnPayQueryClient {
 
         String code = response.path("vnp_ResponseCode").asString("");
         String status = response.path("vnp_TransactionStatus").asString("");
-        if ("91".equals(code) || ("00".equals(code) && "02".equals(status))) {
-            return Optional.of(new Result(false, null, null));
+        if ("91".equals(code)) {
+            return Optional.of(new Result(Outcome.NOT_FOUND, null, null, null));
         }
-        if ("00".equals(code) && "00".equals(status) && "01".equals(response.path("vnp_TransactionType").asString(""))) {
-            return Optional.of(new Result(true, response.path("vnp_Amount").asString(""),
-                    response.path("vnp_TransactionNo").asString("")));
+        if (!"00".equals(code)) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        String partnerId = response.path("vnp_TransactionNo").asString("");
+        return switch (status) {
+            case "00" -> "01".equals(response.path("vnp_TransactionType").asString(""))
+                    ? Optional.of(new Result(Outcome.PAID, response.path("vnp_Amount").asString(""), partnerId, null))
+                    : Optional.empty();
+            case "02" -> Optional.of(new Result(Outcome.FAILED, null, partnerId, null));
+            case "04", "07" -> Optional.of(new Result(Outcome.REVIEW, null, partnerId, status));
+            default -> Optional.empty();
+        };
     }
 }

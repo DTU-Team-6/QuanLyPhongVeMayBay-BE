@@ -20,9 +20,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -37,6 +39,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -164,6 +168,77 @@ class PayPalServiceTest {
         } finally {
             provider.stop(0);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"7.87, USD, true", "7.86, USD, false", "7.87, EUR, false"})
+    void chiXuatVeKhiTienDaThuKhopBaoGiaGoc(String amount, String currency, boolean matches) throws IOException {
+        ThanhToan payment = stubCheckout(REAL_ORDER_ID, "200000", "200000");
+        payment.setGhiChu("Khởi tạo thanh toán PayPal (Quy đổi: 200000 VND ~ 7.87 USD)");
+        VeMayBay ticket = new VeMayBay();
+        when(tickets.findAllForUpdate(payment.getDatCho().getId())).thenReturn(List.of(ticket));
+        HttpServer provider = mockOrder("""
+                {"status":"COMPLETED","purchase_units":[{"reference_id":"PP-TEST","payments":{"captures":[{
+                    "id":"CAPTURE-TEST","status":"COMPLETED","amount":{"currency_code":"%s","value":"%s"}
+                }]}}]}
+                """.formatted(currency, amount));
+        try {
+            PayPalService checkout = connectedTo(provider);
+            checkout.prepareCapture(REAL_ORDER_ID);
+            assertThat(payment.getGhiChu()).contains("[PAYPAL_USD=7.87]");
+
+            assertThat(checkout.captureOrder(REAL_ORDER_ID).canDoiSoat()).isEqualTo(!matches);
+            assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.THANH_CONG);
+            assertThat(payment.getDatCho().getTrangThai()).isEqualTo(
+                    matches ? TrangThaiDatCho.DA_THANH_TOAN : TrangThaiDatCho.CHO_THANH_TOAN);
+            assertThat(ticket.getTrangThai()).isEqualTo(
+                    matches ? TrangThaiVe.DA_THANH_TOAN : TrangThaiVe.CHO_THANH_TOAN);
+        } finally {
+            provider.stop(0);
+        }
+    }
+
+    @Test
+    void payPalDaDuyetNhungChuyenBayDongDuocDuaVaoDoiSoat() throws IOException {
+        ThanhToan payment = stubCheckout(REAL_ORDER_ID, "200000", "200000");
+        payment.setGhiChu(DoiSoatThanhToanService.PAYPAL_CAPTURE_PENDING + " [PAYPAL_USD=7.87]");
+        doThrow(new BusinessException(HttpStatus.CONFLICT, "BOOKING_FLIGHT_UNAVAILABLE", "Chuyến bay đã đóng."))
+                .when(giuChoService).kiemTraChuyenBayConMo(anyList());
+        HttpServer provider = mockOrder("""
+                {"status":"APPROVED","purchase_units":[{"reference_id":"PP-TEST",
+                    "amount":{"currency_code":"USD","value":"7.87"}}]}
+                """);
+        try {
+            var result = connectedTo(provider).captureOrder(REAL_ORDER_ID);
+
+            assertThat(result.canDoiSoat()).isTrue();
+            assertThat(result.trangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
+            assertThat(result.thongBao()).doesNotContain("đã thu tiền");
+            assertThat(payment.getGhiChu()).contains("Chuyến bay đã đóng");
+            assertThat(payment.getDatCho().getTrangThai()).isEqualTo(TrangThaiDatCho.CHO_THANH_TOAN);
+        } finally {
+            provider.stop(0);
+        }
+    }
+
+    private static HttpServer mockOrder(String payload) throws IOException {
+        HttpServer provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        provider.createContext("/v1/oauth2/token", exchange -> respond(exchange, "{\"access_token\":\"test\"}"));
+        provider.createContext("/v2/checkout/orders/" + REAL_ORDER_ID, exchange -> {
+            assertThat(exchange.getRequestMethod()).isEqualTo("GET");
+            respond(exchange, payload);
+        });
+        provider.start();
+        return provider;
+    }
+
+    private PayPalService connectedTo(HttpServer provider) {
+        PaymentProperties properties = new PaymentProperties();
+        properties.getPaypal().setBaseUrl("http://127.0.0.1:" + provider.getAddress().getPort());
+        properties.getPaypal().setClientId("test");
+        properties.getPaypal().setClientSecret("test");
+        properties.getPaypal().setExchangeRateUsd(new BigDecimal("90000"));
+        return new PayPalService(properties, payments, bookings, tickets, giuChoService);
     }
 
     private static void respond(HttpExchange exchange, String json) throws IOException {

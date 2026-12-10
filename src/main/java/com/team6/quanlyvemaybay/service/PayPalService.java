@@ -37,6 +37,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Service xử lý tích hợp cổng thanh toán PayPal Sandbox (REST API v2).
@@ -49,6 +50,7 @@ public class PayPalService {
     private static final Logger log = LoggerFactory.getLogger(PayPalService.class);
     private static final String SIMULATED_ORDER_PREFIX = "PAYPAL-SIM-";
     private static final String LEGACY_SIMULATED_ORDER_PREFIX = "PAYPAL-ORDER-";
+    private static final Pattern USD_QUOTE = Pattern.compile("(?:\\[PAYPAL_USD=| VND ~ )(\\d+(?:\\.\\d{1,2})?)(?:\\]| USD\\))");
 
     private final PaymentProperties paymentProperties;
     private final ThanhToanRepository thanhToanRepository;
@@ -133,8 +135,7 @@ public class PayPalService {
                 datCho.getTongGiaBan(),
                 TrangThaiThanhToan.CHO_XU_LY
         );
-        thanhToan.setGhiChu(String.format("Khởi tạo thanh toán PayPal%s (Quy đổi: %s VND ~ %s USD)",
-                simulate ? " mô phỏng" : "", datCho.getTongGiaBan(), usdAmount));
+        thanhToan.setGhiChu(ghiKemBaoGia("Khởi tạo thanh toán PayPal" + (simulate ? " mô phỏng" : ""), usdAmount));
         thanhToan.setMaGiaoDichDoiTac(paypalOrderId);
         thanhToanRepository.save(thanhToan);
 
@@ -159,7 +160,8 @@ public class PayPalService {
             return;
         }
         kiemTraTruocKhiCapture(payment);
-        payment.setGhiChu(DoiSoatThanhToanService.PAYPAL_CAPTURE_PENDING + " Chờ xác nhận kết quả capture");
+        payment.setGhiChu(ghiKemBaoGia(DoiSoatThanhToanService.PAYPAL_CAPTURE_PENDING
+                + " Chờ xác nhận kết quả capture", baoGiaUsd(payment)));
     }
 
     @Transactional
@@ -176,6 +178,7 @@ public class PayPalService {
         }
 
         PaymentProperties.PayPalProperties ppConfig = paymentProperties.getPaypal();
+        BigDecimal expectedUsd = baoGiaUsd(thanhToan);
         boolean isSuccess;
         String captureId = orderId;
         // Luôn gọi PayPal bằng order id đã lưu, kể cả khi FE gửi mã giao dịch nội bộ.
@@ -206,11 +209,21 @@ public class PayPalService {
             boolean captureAttempted = false;
             try {
                 captureResponse = callGetOrderApi(ppConfig, accessToken, paypalOrderId);
+                JsonNode unit = captureResponse.path("purchase_units").path(0);
                 if ("APPROVED".equals(captureResponse.path("status").asString(""))
-                        && captureResponse.path("purchase_units").path(0).path("payments").path("captures").isEmpty()) {
+                        && unit.path("payments").path("captures").isEmpty()) {
                     try {
+                        giuChoService.kiemTraConHan(datCho);
                         kiemTraTruocKhiCapture(thanhToan);
                     } catch (BusinessException exception) {
+                        DoiSoatThanhToanService.danhDauChoDoiSoat(thanhToan, paypalOrderId,
+                                ghiKemBaoGia("PayPal đã được duyệt và chưa có capture. " + exception.getMessage(), expectedUsd));
+                        return pendingResponse(thanhToan);
+                    }
+                    if (!thanhToan.getMaGiaoDich().equals(unit.path("reference_id").asString(""))
+                            || !duSoTienUsd(unit.path("amount"), expectedUsd)) {
+                        DoiSoatThanhToanService.danhDauChoDoiSoat(thanhToan, paypalOrderId,
+                                ghiKemBaoGia("Chưa thu tiền. Đơn PayPal không khớp mã giao dịch hoặc báo giá đã lưu.", expectedUsd));
                         return pendingResponse(thanhToan);
                     }
                     captureAttempted = true;
@@ -234,17 +247,28 @@ public class PayPalService {
                 isSuccess = false;
             } else {
                 JsonNode purchaseUnit = captureResponse.path("purchase_units").path(0);
-                String referenceId = purchaseUnit.path("reference_id").asString("");
-                if (!referenceId.isBlank() && !referenceId.equals(thanhToan.getMaGiaoDich())) {
-                    log.warn("Order PayPal {} thuộc giao dịch {}, không phải {}", paypalOrderId, referenceId, thanhToan.getMaGiaoDich());
-                    throw new BusinessException(HttpStatus.CONFLICT, "PAYMENT_MISMATCH",
-                            "Đơn PayPal không khớp với giao dịch thanh toán");
-                }
-                JsonNode capture = purchaseUnit.path("payments").path("captures").path(0);
+                JsonNode captures = purchaseUnit.path("payments").path("captures");
+                JsonNode capture = captures.path(0);
                 String orderStatus = captureResponse.path("status").asString("");
                 String captureStatus = capture.path("status").asString("");
                 captureId = capture.path("id").asString(paypalOrderId);
 
+                if ("COMPLETED".equals(captureStatus)) {
+                    JsonNode amount = capture.path("amount");
+                    if (!"COMPLETED".equals(orderStatus) || captures.size() != 1
+                            || !thanhToan.getMaGiaoDich().equals(purchaseUnit.path("reference_id").asString(""))
+                            || !duSoTienUsd(amount, expectedUsd)) {
+                        String reported = amount.path("value").asString("?") + " " + amount.path("currency_code").asString("?");
+                        String expected = expectedUsd == null ? "không có báo giá lưu" : expectedUsd.toPlainString() + " USD";
+                        DoiSoatThanhToanService.ghiNhanTienBatThuong(thanhToan, paypalOrderId,
+                                "Capture " + captureId + " báo đã thu " + reported + ". Dự kiến " + expected
+                                        + ". Cần kiểm tra số tiền và thông tin giao dịch.");
+                        return DoiSoatThanhToanService.toResponse(thanhToan, "Giao dịch PayPal cần đối soát");
+                    }
+                    isSuccess = true;
+                } else {
+                    isSuccess = false;
+                }
                 if (capture.isMissingNode() && switch (orderStatus) {
                     case "CREATED", "SAVED", "PAYER_ACTION_REQUIRED" -> true;
                     default -> false;
@@ -259,13 +283,12 @@ public class PayPalService {
                         || (captureStatus.isBlank() && !"VOIDED".equalsIgnoreCase(orderStatus))) {
                     return pendingResponse(thanhToan);
                 }
-                isSuccess = "COMPLETED".equalsIgnoreCase(orderStatus) && "COMPLETED".equalsIgnoreCase(captureStatus);
             }
         }
 
         if (isSuccess) {
             DoiSoatThanhToanService.ghiNhanTienDaThu(thanhToan, veMayBayRepository.findAllForUpdate(datCho.getId()),
-                    paypalOrderId, "PayPal thanh toán thành công. Capture ID: " + captureId);
+                    paypalOrderId, ghiKemBaoGia("PayPal thanh toán thành công. Capture ID: " + captureId, expectedUsd));
             return DoiSoatThanhToanService.toResponse(thanhToan, "Thanh toán qua PayPal thành công");
         } else {
             thanhToan.setTrangThai(TrangThaiThanhToan.THAT_BAI);
@@ -327,6 +350,29 @@ public class PayPalService {
 
     private static PaymentCallbackResponse pendingResponse(ThanhToan payment) {
         return DoiSoatThanhToanService.toResponse(payment, "PayPal đang xử lý giao dịch, vui lòng kiểm tra lại sau");
+    }
+
+    private static String ghiKemBaoGia(String note, BigDecimal usd) {
+        return usd == null ? note : note + " [PAYPAL_USD=" + usd.toPlainString() + "]";
+    }
+
+    private static BigDecimal baoGiaUsd(ThanhToan payment) {
+        if (payment.getGhiChu() == null) {
+            return null;
+        }
+        var quote = USD_QUOTE.matcher(payment.getGhiChu());
+        return quote.find() ? new BigDecimal(quote.group(1)) : null;
+    }
+
+    private static boolean duSoTienUsd(JsonNode amount, BigDecimal expectedUsd) {
+        if (expectedUsd == null || !"USD".equals(amount.path("currency_code").asString(""))) {
+            return false;
+        }
+        try {
+            return expectedUsd.compareTo(new BigDecimal(amount.path("value").asString(""))) == 0;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
     }
 
     private String getAccessToken(PaymentProperties.PayPalProperties config) throws IOException {
@@ -419,6 +465,7 @@ public class PayPalService {
         conn.setRequestProperty("Content-Type", "application/json");
         // Header giúp PayPal trả kết quả cũ thay vì capture lần hai khi gọi lại cùng order.
         conn.setRequestProperty("PayPal-Request-Id", "capture-" + orderId);
+        conn.setRequestProperty("Prefer", "return=representation");
 
         try (OutputStream os = conn.getOutputStream()) {
             os.write("{}".getBytes(StandardCharsets.UTF_8));

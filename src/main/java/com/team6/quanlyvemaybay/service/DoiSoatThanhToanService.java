@@ -14,6 +14,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -64,14 +65,32 @@ public class DoiSoatThanhToanService {
 
     static boolean choXacNhanPayPal(ThanhToan payment) {
         String note = payment.getGhiChu();
-        return note != null && (note.startsWith(PAYPAL_CAPTURE_PENDING) || note.startsWith("PayPal đang xử lý capture "));
+        return payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY && note != null
+                && (note.startsWith(PAYPAL_CAPTURE_PENDING) || note.startsWith("PayPal đang xử lý capture ")
+                    || canDoiSoat(payment));
+    }
+
+    static void danhDauChoDoiSoat(ThanhToan payment, String partnerId, String reason) {
+        if (StringUtils.hasText(partnerId)) {
+            payment.setMaGiaoDichDoiTac(partnerId);
+        }
+        payment.setGhiChu(CAN_DOI_SOAT + " " + reason);
+    }
+
+    static void ghiNhanTienBatThuong(ThanhToan payment, String partnerId, String reason) {
+        danhDauChoDoiSoat(payment, partnerId, reason);
+        payment.setTrangThai(TrangThaiThanhToan.THANH_CONG);
+        payment.setThoiGianThanhToan(LocalDateTime.now());
     }
 
     static PaymentCallbackResponse toResponse(ThanhToan payment, String description) {
         boolean needsReview = canDoiSoat(payment);
-        return response(payment, needsReview
-                ? "Cổng thanh toán đã thu tiền. Phòng vé đang đối soát giao dịch này."
-                : description, needsReview);
+        if (needsReview) {
+            description = payment.getTrangThai() == TrangThaiThanhToan.THANH_CONG
+                    ? "Cổng thanh toán đã thu tiền. Phòng vé đang đối soát giao dịch này."
+                    : "Phòng vé đang kiểm tra kết quả với cổng thanh toán.";
+        }
+        return response(payment, description, needsReview);
     }
 
     static boolean canDoiSoat(ThanhToan payment) {

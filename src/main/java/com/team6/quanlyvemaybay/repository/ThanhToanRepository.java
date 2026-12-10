@@ -43,12 +43,19 @@ public interface ThanhToanRepository extends JpaRepository<ThanhToan, Long>, Jpa
                 (t.phuongThuc = com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan.VNPAY
                     and t.maGiaoDich not like 'VNPSIM%')
                 or (t.phuongThuc = com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan.PAYPAL
-                    and (t.ghiChu like 'PAYPAL_CAPTURE_PENDING:%' or t.ghiChu like 'PayPal đang xử lý capture %'))
+                    and (t.ghiChu like 'PAYPAL_CAPTURE_PENDING:%' or t.ghiChu like 'PayPal đang xử lý capture %'
+                         or t.ghiChu like 'CAN_DOI_SOAT:%'))
+            )
+            """;
+
+    String BLOCKING_PAYMENT = "(" + PENDING_EXTERNAL_PAYMENT + """
+            or (t.trangThai = com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan.THANH_CONG
+                and t.ghiChu like 'CAN_DOI_SOAT:%')
             )
             """;
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select t from ThanhToan t where t.datCho.id = :datChoId and " + PENDING_EXTERNAL_PAYMENT + " order by t.id")
+    @Query("select t from ThanhToan t where t.datCho.id = :datChoId and " + BLOCKING_PAYMENT + " order by t.id")
     List<ThanhToan> findBlockingPayments(@Param("datChoId") Long datChoId);
 
     interface PendingPayment {

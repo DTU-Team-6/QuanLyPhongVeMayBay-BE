@@ -79,6 +79,18 @@ public class ThanhToanService {
     }
 
     @Transactional(readOnly = true)
+    public TransactionHistoryDto getPendingBooking(Long id) {
+        DatCho booking = datChoRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt chỗ."));
+        DatChoService.kiemTraChuDon(booking);
+        if (booking.getTrangThai() != TrangThaiDatCho.CHO_THANH_TOAN) {
+            throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_NOT_PAYABLE", "Đơn không còn chờ thanh toán.");
+        }
+        giuChoService.kiemTraConHan(booking);
+        return toHistoryDto(booking);
+    }
+
+    @Transactional(readOnly = true)
     public PageResponse<TransactionHistoryDto> getHistory(LocalDate tuNgay, LocalDate denNgay,
                                                            TrangThaiDatCho trangThai, int page, int size) {
         if (page < 0) page = 0;

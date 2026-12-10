@@ -114,6 +114,27 @@ class ThanhToanServiceTest {
         assertThat(history.maGiaoDich()).isEqualTo("PAID");
     }
 
+    @Test
+    void layDonChoThanhToanTheoIdKhongPhuThuocTrangLichSu() {
+        DatCho booking = booking(10);
+        booking.setId(81L);
+        when(bookings.findById(81L)).thenReturn(Optional.of(booking));
+
+        assertThat(service.getPendingBooking(81L).datChoId()).isEqualTo(81L);
+    }
+
+    @Test
+    void truyVanDonChoThanhToanVanKiemTraChuDon() {
+        DatCho booking = booking(10);
+        booking.setKhachHangId(15L);
+        when(bookings.findById(booking.getId())).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.getPendingBooking(booking.getId()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getCode()).isEqualTo("ACCESS_DENIED"));
+        verifyNoInteractions(payments, tickets);
+    }
+
     private DatCho booking(long ageInMinutes) {
         DatCho booking = new DatCho();
         booking.setId(1L);

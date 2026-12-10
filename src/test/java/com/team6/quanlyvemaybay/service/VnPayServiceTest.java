@@ -17,6 +17,8 @@ import com.team6.quanlyvemaybay.repository.VeMayBayRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.ObjectMapper;
@@ -174,10 +176,48 @@ class VnPayServiceTest {
                 .put("vnp_SecureHash", proof);
 
         assertThat(VnPayQueryClient.readVerifiedResult(reply, REFERENCE, MERCHANT, TEST_SECRET))
-                .contains(new VnPayQueryClient.Result(false, null, null));
+                .contains(new VnPayQueryClient.Result(VnPayQueryClient.Outcome.NOT_FOUND, null, null, null));
         reply.put("vnp_TxnRef", "VNP-OTHER");
         assertThatThrownBy(() -> VnPayQueryClient.readVerifiedResult(reply, REFERENCE, MERCHANT, TEST_SECRET))
                 .isInstanceOf(IOException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"04", "07"})
+    void ipnBatThuongDuocDuaVaoDoiSoatVaKhongTaoLinkMoi(String status) {
+        DatCho booking = booking();
+        ThanhToan payment = new ThanhToan(REFERENCE, booking, PhuongThucThanhToan.VNPAY,
+                booking.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
+        stubPaymentLock(booking, payment);
+        when(payments.findByMaGiaoDich(REFERENCE)).thenReturn(Optional.of(payment));
+        when(payments.findBlockingPayments(booking.getId())).thenReturn(List.of(payment));
+        Map<String, String> callback = signedResponse(status, "20000000");
+
+        service.handleIpn(callback);
+        service.reconcile(REFERENCE, new VnPayQueryClient.Result(VnPayQueryClient.Outcome.NOT_FOUND, null, null, null));
+
+        assertThat(service.handleCallback(callback).canDoiSoat()).isTrue();
+        assertThat(payment.getMaGiaoDichDoiTac()).isEqualTo("10001");
+        assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
+        assertThat(booking.getTrangThai()).isEqualTo(TrangThaiDatCho.CHO_THANH_TOAN);
+        assertThatThrownBy(() -> service.createPaymentUrl(booking, null, "127.0.0.1", null))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("PAYMENT_IN_PROGRESS"));
+        verifyNoInteractions(tickets);
+    }
+
+    @Test
+    void truyVanGiaoDichDaoLuuDauDoiSoat() {
+        DatCho booking = booking();
+        ThanhToan payment = new ThanhToan(REFERENCE, booking, PhuongThucThanhToan.VNPAY,
+                booking.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
+        stubPaymentLock(booking, payment);
+
+        service.reconcile(REFERENCE, new VnPayQueryClient.Result(VnPayQueryClient.Outcome.REVIEW, null, "10001", "04"));
+
+        assertThat(DoiSoatThanhToanService.canDoiSoat(payment)).isTrue();
+        assertThat(payment.getGhiChu()).contains("giao dịch đảo");
+        assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
     }
 
     @Test
