@@ -3,7 +3,10 @@ package com.team6.quanlyvemaybay.service;
 import com.team6.quanlyvemaybay.dto.booking.BookingRequest;
 import com.team6.quanlyvemaybay.dto.booking.BookingResponse;
 import com.team6.quanlyvemaybay.dto.booking.PassengerRequest;
+import com.team6.quanlyvemaybay.dto.booking.RoundTripBookingRequest;
+import com.team6.quanlyvemaybay.dto.booking.RoundTripBookingResponse;
 import com.team6.quanlyvemaybay.dto.common.ErrorDetail;
+import com.team6.quanlyvemaybay.entity.ChuyenBay;
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.HangVeChuyenBay;
 import com.team6.quanlyvemaybay.entity.HanhKhach;
@@ -30,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,10 +71,42 @@ public class DatChoService {
 
     @Transactional
     public BookingResponse create(BookingRequest req) {
+        return taoDon(req, timHangVe(req.hangVeId()), giuChoService.gioHienTai().withNano(0));
+    }
+
+    @Transactional
+    public RoundTripBookingResponse createRoundTrip(RoundTripBookingRequest request) {
+        BookingRequest outbound = request.chieuDi();
+        HangVeChuyenBay outboundFare = timHangVe(outbound.hangVeId());
+        HangVeChuyenBay inboundFare = timHangVe(request.hangVeChieuVeId());
+        ChuyenBay outboundFlight = outboundFare.getChuyenBay();
+        ChuyenBay inboundFlight = inboundFare.getChuyenBay();
+        if (!outboundFlight.getSanBayDi().getMaSanBay().equals(inboundFlight.getSanBayDen().getMaSanBay())
+                || !outboundFlight.getSanBayDen().getMaSanBay().equals(inboundFlight.getSanBayDi().getMaSanBay())
+                || inboundFlight.getThoiGianKhoiHanh().isBefore(outboundFlight.getThoiGianHaCanh())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_ROUND_TRIP",
+                    "Chiều về phải đảo chiều hành trình và khởi hành sau khi chuyến đi hạ cánh.");
+        }
+        BookingRequest inbound = new BookingRequest(inboundFare.getId(), outbound.emailNguoiDat(), outbound.soDienThoaiNguoiDat(),
+                outbound.hoTenNguoiDat(), outbound.soNguoiLon(), outbound.soTreEm(), outbound.soEmBe(), outbound.hanhKhach());
+
+        LocalDateTime createdAt = giuChoService.gioHienTai().withNano(0);
+        // Lấy khóa các hạng vé theo cùng thứ tự cho các yêu cầu khứ hồi đồng thời.
+        if (outboundFare.getId() < inboundFare.getId()) {
+            return new RoundTripBookingResponse(taoDon(outbound, outboundFare, createdAt), taoDon(inbound, inboundFare, createdAt));
+        }
+        BookingResponse bookedInbound = taoDon(inbound, inboundFare, createdAt);
+        return new RoundTripBookingResponse(taoDon(outbound, outboundFare, createdAt), bookedInbound);
+    }
+
+    private HangVeChuyenBay timHangVe(Long id) {
+        return hangVeRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("FARE_NOT_FOUND", "Không tìm thấy hạng vé"));
+    }
+
+    private BookingResponse taoDon(BookingRequest req, HangVeChuyenBay hv, LocalDateTime createdAt) {
         DatCho dc = new DatCho();
         ganChuDonVaNhanVien(dc);
-        HangVeChuyenBay hv = hangVeRepo.findById(req.hangVeId())
-                .orElseThrow(() -> new ResourceNotFoundException("FARE_NOT_FOUND", "Không tìm thấy hạng vé"));
 
         if (hv.getChuyenBay().getTrangThai() == TrangThaiChuyenBay.DA_HUY) {
             throw new BusinessException(HttpStatus.CONFLICT, "CHUYEN_BAY_DA_HUY", "Chuyến bay đã bị hủy");
@@ -178,7 +214,7 @@ public class DatChoService {
         dc.setSoNguoiLon(req.soNguoiLon());
         dc.setSoTreEm(req.soTreEm());
         dc.setSoEmBe(effectiveSoEmBe);
-        dc.setNgayDat(giuChoService.gioHienTai());
+        dc.setNgayDat(createdAt);
         dc.setTongGiaGoc(tongGiaGoc);
         dc.setTongGiaBan(tongGiaBan);
         dc.setTrangThai(TrangThaiDatCho.CHO_THANH_TOAN);
@@ -224,7 +260,8 @@ public class DatChoService {
                 dc.getMaDatCho(),
                 dc.getTongGiaBan(),
                 dc.getTrangThai().name(),
-                req.hanhKhach().size()
+                req.hanhKhach().size(),
+                giuChoService.thoiDiemHetHan(dc)
         );
     }
 
@@ -237,7 +274,7 @@ public class DatChoService {
 
         if (dc.getTrangThai() == TrangThaiDatCho.DA_HUY) {
             return new BookingResponse(dc.getId(), dc.getMaDatCho(), dc.getTongGiaBan(), dc.getTrangThai().name(),
-                    dc.getSoNguoiLon() + dc.getSoTreEm() + dc.getSoEmBe());
+                    dc.getSoNguoiLon() + dc.getSoTreEm() + dc.getSoEmBe(), null);
         }
         if (dc.getTrangThai() != TrangThaiDatCho.CHO_THANH_TOAN) {
             throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_NOT_CANCELLABLE",
@@ -251,7 +288,8 @@ public class DatChoService {
                 dc.getMaDatCho(),
                 dc.getTongGiaBan(),
                 dc.getTrangThai().name(),
-                dc.getSoNguoiLon() + dc.getSoTreEm() + dc.getSoEmBe()
+                dc.getSoNguoiLon() + dc.getSoTreEm() + dc.getSoEmBe(),
+                null
         );
     }
 

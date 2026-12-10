@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -36,6 +37,10 @@ public class GiuChoService {
 
     boolean daHetHan(DatCho datCho) {
         return !datCho.getNgayDat().isAfter(mocHetHan());
+    }
+
+    Instant thoiDiemHetHan(DatCho datCho) {
+        return datCho.getNgayDat().plusMinutes(soPhutGiuCho).atZone(clock.getZone()).toInstant();
     }
 
     void kiemTraConHan(DatCho datCho) {

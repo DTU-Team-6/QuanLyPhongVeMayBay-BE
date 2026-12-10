@@ -87,3 +87,9 @@
 - PayPal đối chiếu báo giá USD đã lưu với đơn trên cổng trước khi capture và với khoản thực thu trước khi xuất vé. Khoản lệch hoặc thiếu báo giá cần được phòng vé đối soát.
 - PayPal đã duyệt nhưng không thể thu và VNPay báo đảo hoặc bất thường xuất hiện trong danh sách đối soát. Giữ khóa nếu khoản thu vẫn chưa rõ hoặc cần xử lý trước khi thanh toán lại.
 - `gradlew.bat build` đạt 231/231 test. Các kết quả cổng dùng trong kiểm thử là dữ liệu mô phỏng.
+
+### Giữ chỗ khứ hồi
+
+- Một giao dịch database giữ ghế và tạo hai mã đặt chỗ. Chiều về đảo chiều và khởi hành sau thời điểm chiều đi hạ cánh. Hai mã dùng cùng hạn giữ chỗ, thanh toán theo từng mã.
+- Trả `hetHanGiuCho` theo ISO 8601 khi đặt chỗ và khi truy vấn đơn chờ thanh toán.
+- Đã kiểm tra qua Spring transaction proxy việc rollback khi chiều thứ hai hết ghế, thứ tự giữ ghế và dạng JSON của hạn giữ chỗ.

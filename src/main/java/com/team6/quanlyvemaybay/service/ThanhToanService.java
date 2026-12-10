@@ -156,7 +156,8 @@ public class ThanhToanService {
                 datCho.getTongGiaBan(),
                 datCho.getTrangThai().name(),
                 payment == null ? null : payment.getPhuongThuc().name(),
-                payment == null ? null : payment.getMaGiaoDich()
+                payment == null ? null : payment.getMaGiaoDich(),
+                datCho.getTrangThai() == TrangThaiDatCho.CHO_THANH_TOAN ? giuChoService.thoiDiemHetHan(datCho) : null
         );
     }
 }

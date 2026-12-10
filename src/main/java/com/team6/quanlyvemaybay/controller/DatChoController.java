@@ -2,6 +2,8 @@ package com.team6.quanlyvemaybay.controller;
 
 import com.team6.quanlyvemaybay.dto.booking.BookingRequest;
 import com.team6.quanlyvemaybay.dto.booking.BookingResponse;
+import com.team6.quanlyvemaybay.dto.booking.RoundTripBookingRequest;
+import com.team6.quanlyvemaybay.dto.booking.RoundTripBookingResponse;
 import com.team6.quanlyvemaybay.dto.common.ApiResponse;
 import com.team6.quanlyvemaybay.service.DatChoService;
 import jakarta.validation.Valid;
@@ -26,5 +28,11 @@ public class DatChoController {
     @PostMapping("/{id}/huy")
     public ResponseEntity<ApiResponse<BookingResponse>> cancel(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok(service.cancel(id), "Hủy đặt chỗ thành công"));
+    }
+
+    @PostMapping("/khu-hoi")
+    public ResponseEntity<ApiResponse<RoundTripBookingResponse>> createRoundTrip(
+            @Valid @RequestBody RoundTripBookingRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.createRoundTrip(request), "Tạo đặt chỗ khứ hồi thành công"));
     }
 }
