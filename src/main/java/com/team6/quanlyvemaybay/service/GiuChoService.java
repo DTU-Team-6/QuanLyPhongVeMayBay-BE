@@ -31,6 +31,10 @@ public class GiuChoService {
         return LocalDateTime.now(clock);
     }
 
+    Instant thoiDiemHienTai() {
+        return clock.instant();
+    }
+
     LocalDateTime mocHetHan() {
         return gioHienTai().minusMinutes(soPhutGiuCho);
     }

@@ -104,3 +104,8 @@
 
 - Jackson tạo JSON cho yêu cầu tạo order. Máy chủ PayPal mô phỏng xác nhận URL có ký tự đặc biệt được đọc đúng và báo giá USD giữ nguyên.
 - `gradlew.bat build` đạt 240/240 test. Các bài kiểm tra giao dịch dùng cổng mô phỏng.
+
+### Thử lại đặt chỗ và thời điểm máy chủ
+
+- Khách thử lại với cùng `maYeuCau` và cùng dữ liệu nhận lại đúng hai mã đặt chỗ. Khóa theo tài khoản trong giao dịch bảo đảm yêu cầu đồng thời đọc được kết quả đã lưu. Hai mã vẫn dùng ràng buộc duy nhất hiện có của `dat_cho`.
+- Thanh toán trả thời điểm máy chủ cùng thời hạn giữ chỗ. Bài kiểm tra xác nhận hai trường JSON có dạng ISO 8601.

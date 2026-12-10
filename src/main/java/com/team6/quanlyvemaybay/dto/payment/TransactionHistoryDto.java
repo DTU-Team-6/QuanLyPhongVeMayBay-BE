@@ -16,5 +16,6 @@ public record TransactionHistoryDto(
         String trangThai,
         String phuongThucThanhToan,
         String maGiaoDich,
-        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant hetHanGiuCho
+        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant hetHanGiuCho,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant thoiDiemMayChu
 ) {}

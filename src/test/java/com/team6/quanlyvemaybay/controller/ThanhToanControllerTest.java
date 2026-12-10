@@ -162,7 +162,8 @@ class ThanhToanControllerTest {
                 "CHO_THANH_TOAN",
                 "VNPAY",
                 "TXN123456",
-                Instant.parse("2026-12-10T04:30:00Z")
+                Instant.parse("2026-12-10T04:30:00Z"),
+                Instant.parse("2026-12-10T04:03:00Z")
         );
 
         PageResponse<TransactionHistoryDto> pageResponse = new PageResponse<>(
@@ -186,6 +187,7 @@ class ThanhToanControllerTest {
                 .andExpect(jsonPath("$.data.content[0].maDatCho").value("DC12345"))
                 .andExpect(jsonPath("$.data.content[0].phuongThucThanhToan").value("VNPAY"))
                 .andExpect(jsonPath("$.data.content[0].hetHanGiuCho").value("2026-12-10T04:30:00Z"))
+                .andExpect(jsonPath("$.data.content[0].thoiDiemMayChu").value("2026-12-10T04:03:00Z"))
                 .andExpect(jsonPath("$.data.totalElements").value(1));
     }
 }
