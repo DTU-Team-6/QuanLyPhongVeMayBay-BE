@@ -31,16 +31,16 @@ public class XoaVeService {
     private final DatChoRepository datChoRepository;
     private final HanhKhachRepository hanhKhachRepository;
     private final HangVeChuyenBayRepository hangVeRepository;
-    private final VnPayService vnPayService;
+    private final DoiSoatThanhToanService doiSoatService;
 
     public XoaVeService(VeMayBayRepository repository, DatChoRepository datChoRepository,
                        HanhKhachRepository hanhKhachRepository, HangVeChuyenBayRepository hangVeRepository,
-                       VnPayService vnPayService) {
+                       DoiSoatThanhToanService doiSoatService) {
         this.repository = repository;
         this.datChoRepository = datChoRepository;
         this.hanhKhachRepository = hanhKhachRepository;
         this.hangVeRepository = hangVeRepository;
-        this.vnPayService = vnPayService;
+        this.doiSoatService = doiSoatService;
     }
 
     @Transactional
@@ -58,7 +58,7 @@ public class XoaVeService {
             throw new BusinessException(HttpStatus.CONFLICT, "TICKET_NOT_CANCELLABLE",
                     "Chỉ có thể hủy vé thuộc đặt chỗ chưa thanh toán.");
         }
-        vnPayService.kiemTraKhongCoGiaoDichDangCho(datChoId);
+        doiSoatService.kiemTraKhongCoGiaoDichDangCho(datChoId);
         Map<Long, HanhKhach> passengers = getPassengers(tickets);
         List<VeMayBay> remaining = tickets.stream()
                 .filter(ticket -> ticket != ve && ticket.getTrangThai() != TrangThaiVe.DA_HUY)
@@ -86,7 +86,7 @@ public class XoaVeService {
     }
 
     void huyVeTrongDon(Long datChoId) {
-        vnPayService.kiemTraKhongCoGiaoDichDangCho(datChoId);
+        doiSoatService.kiemTraKhongCoGiaoDichDangCho(datChoId);
         List<VeMayBay> tickets = repository.findAllForUpdate(datChoId).stream()
                 .filter(ticket -> ticket.getTrangThai() == TrangThaiVe.CHO_THANH_TOAN)
                 .toList();

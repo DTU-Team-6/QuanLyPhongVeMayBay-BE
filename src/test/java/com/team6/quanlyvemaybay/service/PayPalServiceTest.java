@@ -13,13 +13,18 @@ import com.team6.quanlyvemaybay.repository.DatChoRepository;
 import com.team6.quanlyvemaybay.repository.ThanhToanRepository;
 import com.team6.quanlyvemaybay.repository.ThanhToanRepository.PaymentReference;
 import com.team6.quanlyvemaybay.repository.VeMayBayRepository;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +37,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class PayPalServiceTest {
     private static final String ORDER_ID = "PAYPAL-SIM-TEST";
+    private static final String REAL_ORDER_ID = "ORDER-TEST";
     @Mock private ThanhToanRepository payments;
     @Mock private DatChoRepository bookings;
     @Mock private VeMayBayRepository tickets;
@@ -69,21 +75,78 @@ class PayPalServiceTest {
         verifyNoInteractions(tickets);
     }
 
+    @Test
+    void ghiNhanDangChoTruocKhiGoiPayPalVaChanHuy() {
+        ThanhToan payment = stubCheckout(REAL_ORDER_ID, "200000", "200000");
+
+        service.prepareCapture(REAL_ORDER_ID);
+
+        assertThat(payment.getGhiChu()).startsWith(DoiSoatThanhToanService.PAYPAL_CAPTURE_PENDING);
+        when(payments.findBlockingPayments(payment.getDatCho().getId())).thenReturn(List.of(payment));
+        assertThatThrownBy(() -> new DoiSoatThanhToanService(payments)
+                .kiemTraKhongCoGiaoDichDangCho(payment.getDatCho().getId()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("PAYMENT_IN_PROGRESS"));
+    }
+
+    @Test
+    void doiSoatPayPalDaThuSauHuyChiDocLaiOrder() throws IOException {
+        ThanhToan payment = stubCheckout(REAL_ORDER_ID, "200000", "200000");
+        payment.setGhiChu(DoiSoatThanhToanService.PAYPAL_CAPTURE_PENDING);
+        payment.getDatCho().setTrangThai(TrangThaiDatCho.DA_HUY);
+        HttpServer provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        provider.createContext("/v1/oauth2/token", exchange -> respond(exchange, "{\"access_token\":\"test\"}"));
+        provider.createContext("/v2/checkout/orders/" + REAL_ORDER_ID, exchange -> {
+            assertThat(exchange.getRequestMethod()).isEqualTo("GET");
+            respond(exchange, """
+                    {"status":"COMPLETED","purchase_units":[{"reference_id":"PP-TEST",
+                        "payments":{"captures":[{"id":"CAPTURE-TEST","status":"COMPLETED"}]}}]}
+                    """);
+        });
+        provider.start();
+        try {
+            PaymentProperties properties = new PaymentProperties();
+            properties.getPaypal().setBaseUrl("http://127.0.0.1:" + provider.getAddress().getPort());
+            properties.getPaypal().setClientId("test");
+            properties.getPaypal().setClientSecret("test");
+            PayPalService recovery = new PayPalService(properties, payments, bookings, tickets);
+
+            assertThat(recovery.captureOrder(REAL_ORDER_ID).canDoiSoat()).isTrue();
+            assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.THANH_CONG);
+            assertThat(payment.getDatCho().getTrangThai()).isEqualTo(TrangThaiDatCho.DA_HUY);
+            assertThat(payment.getGhiChu()).contains("CAPTURE-TEST");
+        } finally {
+            provider.stop(0);
+        }
+    }
+
+    private static void respond(HttpExchange exchange, String json) throws IOException {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(200, body.length);
+        try (var output = exchange.getResponseBody()) {
+            output.write(body);
+        }
+    }
+
     private DatCho stubCheckout(String bookingAmount, String paymentAmount) {
+        return stubCheckout(ORDER_ID, bookingAmount, paymentAmount).getDatCho();
+    }
+
+    private ThanhToan stubCheckout(String orderId, String bookingAmount, String paymentAmount) {
         DatCho booking = new DatCho();
         booking.setId(1L);
         booking.setMaDatCho("PNRTEST");
         booking.setTongGiaBan(new BigDecimal(bookingAmount));
         ThanhToan payment = new ThanhToan("PP-TEST", booking, PhuongThucThanhToan.PAYPAL,
                 new BigDecimal(paymentAmount), TrangThaiThanhToan.CHO_XU_LY);
-        payment.setMaGiaoDichDoiTac(ORDER_ID);
+        payment.setMaGiaoDichDoiTac(orderId);
 
         PaymentReference reference = mock(PaymentReference.class);
         when(reference.getDatChoId()).thenReturn(booking.getId());
         when(reference.getId()).thenReturn(2L);
-        when(payments.findPayPalReferenceByMaDoiTac(ORDER_ID)).thenReturn(Optional.of(reference));
+        when(payments.findPayPalReferenceByMaDoiTac(orderId)).thenReturn(Optional.of(reference));
         when(bookings.findForUpdate(booking.getId())).thenReturn(Optional.of(booking));
         when(payments.findForUpdate(2L)).thenReturn(Optional.of(payment));
-        return booking;
+        return payment;
     }
 }

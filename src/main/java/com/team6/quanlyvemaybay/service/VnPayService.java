@@ -5,11 +5,9 @@ import com.team6.quanlyvemaybay.dto.payment.PaymentCallbackResponse;
 import com.team6.quanlyvemaybay.dto.payment.PaymentUrlResponse;
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.ThanhToan;
-import com.team6.quanlyvemaybay.entity.VeMayBay;
 import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan;
-import com.team6.quanlyvemaybay.entity.enums.TrangThaiVe;
 import com.team6.quanlyvemaybay.exception.BusinessException;
 import com.team6.quanlyvemaybay.exception.ResourceNotFoundException;
 import com.team6.quanlyvemaybay.repository.DatChoRepository;
@@ -40,8 +38,8 @@ import java.util.stream.Collectors;
 @Service
 public class VnPayService {
     private static final DateTimeFormatter VNP_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
-    private static final ZoneId VNP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final int PAYMENT_VALID_MINUTES = 15;
+    static final ZoneId VNP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    static final int PAYMENT_VALID_MINUTES = 15;
     private static final String SIMULATION_PREFIX = "VNPSIM";
 
     private final PaymentProperties paymentProperties;
@@ -74,21 +72,27 @@ public class VnPayService {
         if (!simulate) {
             requireMerchant();
         }
-        String reference = (simulate ? SIMULATION_PREFIX : "VNP")
+        LocalDateTime now = LocalDateTime.now(VNP_ZONE).withNano(0);
+        List<ThanhToan> blocking = thanhToanRepository.findBlockingPayments(datCho.getId());
+        ThanhToan current = blocking.isEmpty() ? null : blocking.getFirst();
+        if (current != null && (blocking.size() != 1 || simulate
+                || current.getPhuongThuc() != PhuongThucThanhToan.VNPAY
+                || !current.getThoiGianThanhToan().plusMinutes(PAYMENT_VALID_MINUTES).isAfter(now)
+                || current.getSoTien().compareTo(datCho.getTongGiaBan()) != 0)) {
+            throw DoiSoatThanhToanService.paymentInProgress();
+        }
+        String reference = current != null ? current.getMaGiaoDich() : (simulate ? SIMULATION_PREFIX : "VNP")
                 + UUID.randomUUID().toString().replace("-", "");
         String returnUrl = StringUtils.hasText(customReturnUrl) ? customReturnUrl : config.getReturnUrl();
-        ThanhToan payment = new ThanhToan(reference, datCho, PhuongThucThanhToan.VNPAY,
-                datCho.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
 
         String paymentUrl;
         if (simulate) {
             // Mã mô phỏng riêng của ứng dụng không dùng được để xác nhận IPN từ VNPay.
-            payment.setGhiChu("Giao dịch VNPay mô phỏng");
             String separator = returnUrl.contains("?") ? "&" : "?";
             paymentUrl = returnUrl + separator + "vnp_TxnRef=" + reference
                     + "&vnp_SimToken=" + simulationToken(secret, reference);
         } else {
-            LocalDateTime now = LocalDateTime.now(VNP_ZONE);
+            LocalDateTime created = current == null ? now : current.getThoiGianThanhToan();
             Map<String, String> params = new HashMap<>();
             params.put("vnp_Version", "2.1.0");
             params.put("vnp_Command", "pay");
@@ -101,8 +105,8 @@ public class VnPayService {
             params.put("vnp_Locale", "vn");
             params.put("vnp_ReturnUrl", returnUrl);
             params.put("vnp_IpAddr", StringUtils.hasText(clientIp) ? clientIp : "127.0.0.1");
-            params.put("vnp_CreateDate", now.format(VNP_DATE_FORMAT));
-            params.put("vnp_ExpireDate", now.plusMinutes(PAYMENT_VALID_MINUTES).format(VNP_DATE_FORMAT));
+            params.put("vnp_CreateDate", created.format(VNP_DATE_FORMAT));
+            params.put("vnp_ExpireDate", created.plusMinutes(PAYMENT_VALID_MINUTES).format(VNP_DATE_FORMAT));
             if (StringUtils.hasText(bankCode)) {
                 params.put("vnp_BankCode", bankCode.trim().toUpperCase(Locale.ROOT));
             }
@@ -110,18 +114,15 @@ public class VnPayService {
             paymentUrl = config.getPayUrl() + "?" + query + "&vnp_SecureHash=" + hmacSHA512(secret, query);
         }
 
-        thanhToanRepository.save(payment);
+        if (current == null) {
+            ThanhToan payment = new ThanhToan(reference, datCho, PhuongThucThanhToan.VNPAY,
+                    datCho.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
+            payment.setThoiGianThanhToan(now);
+            payment.setGhiChu(simulate ? "Giao dịch VNPay mô phỏng" : "Khởi tạo thanh toán VNPay");
+            thanhToanRepository.save(payment);
+        }
         return new PaymentUrlResponse(paymentUrl, reference, datCho.getId(), datCho.getMaDatCho(),
                 datCho.getTongGiaBan(), null, PhuongThucThanhToan.VNPAY);
-    }
-
-    // Giữ nguyên giá và ghế khi một đường dẫn VNPay thật vẫn còn hiệu lực.
-    void kiemTraKhongCoGiaoDichDangCho(Long datChoId) {
-        if (!thanhToanRepository.findActiveVnPayPayments(datChoId,
-                LocalDateTime.now().minusMinutes(PAYMENT_VALID_MINUTES)).isEmpty()) {
-            throw new BusinessException(HttpStatus.CONFLICT, "PAYMENT_IN_PROGRESS",
-                    "Đơn đang chờ kết quả VNPay. Vui lòng thử lại sau khi giao dịch hoàn tất hoặc hết hạn.");
-        }
     }
 
     @Transactional
@@ -156,11 +157,6 @@ public class VnPayService {
         }
         ThanhToan payment = lockPayment(reference);
         verifyAmount(payment, params.get("vnp_Amount"));
-        if (payment.getTrangThai() != TrangThaiThanhToan.CHO_XU_LY) {
-            throw new BusinessException(HttpStatus.CONFLICT, "PAYMENT_ALREADY_RECORDED",
-                    "Kết quả giao dịch đã được ghi nhận.");
-        }
-
         String responseCode = params.get("vnp_ResponseCode");
         String transactionStatus = params.get("vnp_TransactionStatus");
         if (!StringUtils.hasText(responseCode) || !StringUtils.hasText(transactionStatus)) {
@@ -168,9 +164,29 @@ public class VnPayService {
         }
 
         boolean paid = "00".equals(responseCode) && "00".equals(transactionStatus);
-        String message = paid ? "Thanh toán qua VNPay thành công"
-                : "Thanh toán VNPay không thành công (mã " + responseCode + ", trạng thái " + transactionStatus + ")";
-        recordResult(payment, paid, params.get("vnp_TransactionNo"), message);
+        if (payment.getTrangThai() != TrangThaiThanhToan.CHO_XU_LY
+                && !(paid && payment.getTrangThai() == TrangThaiThanhToan.THAT_BAI)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "PAYMENT_ALREADY_RECORDED",
+                    "Kết quả giao dịch đã được ghi nhận.");
+        }
+        if (paid || "02".equals(transactionStatus)) {
+            recordResult(payment, paid, params.get("vnp_TransactionNo"), paid ? "Thanh toán qua VNPay thành công"
+                    : "Thanh toán VNPay không thành công (mã " + responseCode + ")");
+        }
+    }
+
+    @Transactional
+    public void reconcile(String reference, VnPayQueryClient.Result outcome) {
+        ThanhToan payment = lockPayment(reference);
+        if (outcome.paid()) {
+            verifyAmount(payment, outcome.amount());
+        }
+        if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY
+                || (outcome.paid() && payment.getTrangThai() == TrangThaiThanhToan.THAT_BAI)) {
+            recordResult(payment, outcome.paid(), outcome.partnerId(), outcome.paid()
+                    ? "Đã xác nhận khoản thu bằng truy vấn VNPay"
+                    : "VNPay xác nhận giao dịch đã hết hạn hoặc thất bại");
+        }
     }
 
     private ThanhToan lockPayment(String reference) {
@@ -184,24 +200,12 @@ public class VnPayService {
     private void recordResult(ThanhToan payment, boolean paid, String partnerReference, String message) {
         DatCho booking = payment.getDatCho();
         if (paid) {
-            if (booking.getTrangThai() == TrangThaiDatCho.DA_HUY) {
-                throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_CANCELLED", "Đơn đặt chỗ đã bị hủy.");
-            }
-            if (booking.getTrangThai() == TrangThaiDatCho.DA_THANH_TOAN) {
-                throw new BusinessException(HttpStatus.CONFLICT, "ALREADY_PAID", "Đơn đã được thanh toán bằng giao dịch khác.");
-            }
-            if (payment.getSoTien().compareTo(booking.getTongGiaBan()) != 0) {
-                throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_AMOUNT_CHANGED", "Tổng tiền đơn đặt chỗ đã thay đổi.");
-            }
-            List<VeMayBay> tickets = veMayBayRepository.findAllForUpdate(booking.getId());
-            VeMayBayService.kiemTraTongTienSauHuy(booking, tickets);
-            booking.setTrangThai(TrangThaiDatCho.DA_THANH_TOAN);
-            tickets.stream()
-                    .filter(ticket -> ticket.getTrangThai() == TrangThaiVe.CHO_THANH_TOAN)
-                    .forEach(ticket -> ticket.setTrangThai(TrangThaiVe.DA_THANH_TOAN));
+            DoiSoatThanhToanService.ghiNhanTienDaThu(payment, veMayBayRepository.findAllForUpdate(booking.getId()),
+                    partnerReference, message);
+            return;
         }
 
-        payment.setTrangThai(paid ? TrangThaiThanhToan.THANH_CONG : TrangThaiThanhToan.THAT_BAI);
+        payment.setTrangThai(TrangThaiThanhToan.THAT_BAI);
         payment.setMaGiaoDichDoiTac(partnerReference);
         payment.setGhiChu(message);
         payment.setThoiGianThanhToan(LocalDateTime.now());
@@ -263,9 +267,7 @@ public class VnPayService {
             case THANH_CONG -> "Thanh toán qua VNPay thành công";
             default -> "Giao dịch VNPay không thành công";
         };
-        return new PaymentCallbackResponse(payment.getMaGiaoDich(), payment.getDatCho().getMaDatCho(),
-                payment.getSoTien(), PhuongThucThanhToan.VNPAY, payment.getTrangThai(),
-                payment.getMaGiaoDichDoiTac(), message, payment.getThoiGianThanhToan());
+        return DoiSoatThanhToanService.toResponse(payment, message);
     }
 
     private static String encodeParams(Map<String, String> params) {

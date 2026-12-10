@@ -19,9 +19,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +35,11 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 @ExtendWith(MockitoExtension.class)
 class VnPayServiceTest {
@@ -77,6 +83,76 @@ class VnPayServiceTest {
 
         assertThatThrownBy(() -> service.handleCallback(query)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(bookings, tickets);
+    }
+
+    @Test
+    void haiLanMoThanhToanDungCungMaVaKhongGiaHan() {
+        DatCho booking = booking();
+        ThanhToan payment = new ThanhToan(REFERENCE, booking, PhuongThucThanhToan.VNPAY,
+                booking.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
+        payment.setThoiGianThanhToan(LocalDateTime.now(VnPayService.VNP_ZONE).minusMinutes(2));
+        when(payments.findBlockingPayments(booking.getId())).thenReturn(List.of(payment));
+
+        var first = service.createPaymentUrl(booking, null, "127.0.0.1", null);
+        var second = service.createPaymentUrl(booking, null, "127.0.0.1", null);
+
+        assertThat(first.maGiaoDich()).isEqualTo(REFERENCE);
+        assertThat(second.paymentUrl()).isEqualTo(first.paymentUrl());
+        verify(payments, never()).save(any());
+    }
+
+    @Test
+    void khongMoGiaoDichMoiKhiLinkCuHetHanNhungChuaDoiSoat() {
+        DatCho booking = booking();
+        ThanhToan payment = new ThanhToan(REFERENCE, booking, PhuongThucThanhToan.VNPAY,
+                booking.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
+        payment.setThoiGianThanhToan(LocalDateTime.now(VnPayService.VNP_ZONE).minusMinutes(16));
+        when(payments.findBlockingPayments(booking.getId())).thenReturn(List.of(payment));
+
+        assertThatThrownBy(() -> service.createPaymentUrl(booking, null, null, null))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("PAYMENT_IN_PROGRESS"));
+        verify(payments, never()).save(any());
+    }
+
+    @Test
+    void ipnDenMuonSauHuyLuuKhoanDaThuDeDoiSoat() {
+        DatCho booking = booking();
+        booking.setTrangThai(TrangThaiDatCho.DA_HUY);
+        ThanhToan payment = new ThanhToan(REFERENCE, booking, PhuongThucThanhToan.VNPAY,
+                booking.getTongGiaBan(), TrangThaiThanhToan.THAT_BAI);
+        stubPaymentLock(booking, payment);
+        when(payments.findByMaGiaoDich(REFERENCE)).thenReturn(Optional.of(payment));
+        Map<String, String> callback = signedResponse("00", "20000000");
+
+        service.handleIpn(callback);
+
+        assertThat(booking.getTrangThai()).isEqualTo(TrangThaiDatCho.DA_HUY);
+        assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.THANH_CONG);
+        assertThat(payment.getMaGiaoDichDoiTac()).isEqualTo("10001");
+        assertThat(service.handleCallback(callback).canDoiSoat()).isTrue();
+    }
+
+    @Test
+    void truyVanChiMoKhoaNeuKetQuaHetHanDaXacThuc() throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        String resultFields = String.join("|", "RESPONSE", "querydr", "91", "Not found", MERCHANT,
+                REFERENCE, "", "", "", "", "", "", "", "", "");
+        String proof = VnPayService.hmacSHA512(TEST_SECRET, resultFields);
+        var reply = mapper.createObjectNode()
+                .put("vnp_ResponseId", "RESPONSE")
+                .put("vnp_Command", "querydr")
+                .put("vnp_ResponseCode", "91")
+                .put("vnp_Message", "Not found")
+                .put("vnp_TmnCode", MERCHANT)
+                .put("vnp_TxnRef", REFERENCE)
+                .put("vnp_SecureHash", proof);
+
+        assertThat(VnPayQueryClient.readVerifiedResult(reply, REFERENCE, MERCHANT, TEST_SECRET))
+                .contains(new VnPayQueryClient.Result(false, null, null));
+        reply.put("vnp_TxnRef", "VNP-OTHER");
+        assertThatThrownBy(() -> VnPayQueryClient.readVerifiedResult(reply, REFERENCE, MERCHANT, TEST_SECRET))
+                .isInstanceOf(IOException.class);
     }
 
     @Test

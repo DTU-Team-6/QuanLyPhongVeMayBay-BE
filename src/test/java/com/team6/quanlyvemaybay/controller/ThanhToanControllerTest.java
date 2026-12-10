@@ -9,6 +9,7 @@ import com.team6.quanlyvemaybay.dto.payment.TransactionHistoryDto;
 import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan;
 import com.team6.quanlyvemaybay.exception.GlobalExceptionHandler;
+import com.team6.quanlyvemaybay.service.DoiSoatThanhToanService;
 import com.team6.quanlyvemaybay.service.PayPalService;
 import com.team6.quanlyvemaybay.service.ThanhToanService;
 import com.team6.quanlyvemaybay.service.VnPayService;
@@ -51,6 +52,9 @@ class ThanhToanControllerTest {
 
     @MockitoBean
     private PayPalService payPalService;
+
+    @MockitoBean
+    private DoiSoatThanhToanService doiSoatService;
 
     @Test
     @DisplayName("Tạo URL thanh toán thành công trả về HTTP 200 và cấu trúc chuẩn")

@@ -27,17 +27,21 @@ public class VeMayBayService {
     }
 
     static void kiemTraTongTienSauHuy(DatCho booking, List<VeMayBay> tickets) {
+        if (!tongTienSauHuyHopLe(booking, tickets)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_AMOUNT_CHANGED",
+                    "Tổng tiền đơn không khớp với các vé còn hiệu lực. Vui lòng liên hệ phòng vé để đối soát.");
+        }
+    }
+
+    static boolean tongTienSauHuyHopLe(DatCho booking, List<VeMayBay> tickets) {
         if (tickets.stream().noneMatch(ticket -> ticket.getTrangThai() == TrangThaiVe.DA_HUY)) {
-            return;
+            return true;
         }
         List<VeMayBay> active = tickets.stream()
                 .filter(ticket -> ticket.getTrangThai() == TrangThaiVe.CHO_THANH_TOAN)
                 .toList();
         BigDecimal amount = active.stream().map(VeMayBay::getTongGia).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (active.isEmpty() || amount.compareTo(booking.getTongGiaBan()) != 0) {
-            throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_AMOUNT_CHANGED",
-                    "Tổng tiền đơn không khớp với các vé còn hiệu lực. Vui lòng liên hệ phòng vé để đối soát.");
-        }
+        return !active.isEmpty() && amount.compareTo(booking.getTongGiaBan()) == 0;
     }
 
     @Transactional(readOnly = true)

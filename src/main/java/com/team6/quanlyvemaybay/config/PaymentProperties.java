@@ -32,6 +32,8 @@ public class PaymentProperties {
         private String tmnCode = "";
         private String hashSecret = "";
         private String payUrl = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
+        private String queryUrl = "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction";
+        private String queryIp = "127.0.0.1";
         private String returnUrl = "http://localhost:8080/api/v1/thanh-toan/vnpay/callback";
         // Chỉ bật ở máy dev/demo: không qua VNPay thật và coi giao dịch là thành công.
         private boolean simulationEnabled = false;
@@ -58,6 +60,22 @@ public class PaymentProperties {
 
         public void setPayUrl(String payUrl) {
             this.payUrl = payUrl;
+        }
+
+        public String getQueryUrl() {
+            return queryUrl;
+        }
+
+        public void setQueryUrl(String queryUrl) {
+            this.queryUrl = queryUrl;
+        }
+
+        public String getQueryIp() {
+            return queryIp;
+        }
+
+        public void setQueryIp(String queryIp) {
+            this.queryIp = queryIp;
         }
 
         public String getReturnUrl() {

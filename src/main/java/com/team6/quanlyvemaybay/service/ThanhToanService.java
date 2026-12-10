@@ -54,7 +54,22 @@ public class ThanhToanService {
     public PaymentUrlResponse createPaymentUrl(CreatePaymentUrlRequest req, String clientIp) {
         DatCho datCho = datChoRepository.findForUpdate(req.datChoId())
                 .orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt chỗ với ID: " + req.datChoId()));
+        kiemTraChuDon(datCho);
 
+        PhuongThucThanhToan phuongThuc = req.phuongThuc() != null ? req.phuongThuc() : PhuongThucThanhToan.VNPAY;
+        if (datCho.getTrangThai() == TrangThaiDatCho.CHO_THANH_TOAN) {
+            VeMayBayService.kiemTraTongTienSauHuy(datCho, veMayBayRepository.findAllForUpdate(datCho.getId()));
+        }
+
+        return switch (phuongThuc) {
+            case VNPAY -> vnPayService.createPaymentUrl(datCho, req.bankCode(), clientIp, req.returnUrl());
+            case PAYPAL -> payPalService.createOrder(datCho, req.returnUrl(), null);
+            default -> throw new BusinessException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_PAYMENT_METHOD",
+                    "Phương thức thanh toán '" + phuongThuc + "' chưa được hỗ trợ trực tuyến");
+        };
+    }
+
+    static void kiemTraChuDon(DatCho datCho) {
         org.springframework.security.core.Authentication auth =
                 org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt) {
@@ -72,17 +87,6 @@ public class ThanhToanService {
             }
         }
 
-        PhuongThucThanhToan phuongThuc = req.phuongThuc() != null ? req.phuongThuc() : PhuongThucThanhToan.VNPAY;
-        if (datCho.getTrangThai() == TrangThaiDatCho.CHO_THANH_TOAN) {
-            VeMayBayService.kiemTraTongTienSauHuy(datCho, veMayBayRepository.findAllForUpdate(datCho.getId()));
-        }
-
-        return switch (phuongThuc) {
-            case VNPAY -> vnPayService.createPaymentUrl(datCho, req.bankCode(), clientIp, req.returnUrl());
-            case PAYPAL -> payPalService.createOrder(datCho, req.returnUrl(), null);
-            default -> throw new BusinessException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_PAYMENT_METHOD",
-                    "Phương thức thanh toán '" + phuongThuc + "' chưa được hỗ trợ trực tuyến");
-        };
     }
 
     @Transactional(readOnly = true)

@@ -5,3 +5,5 @@
 - Khi dùng cổng VNPay, cấu hình `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` và `VNPAY_PAY_URL` phù hợp với môi trường.
 - Đăng ký URL HTTPS công khai `https://<backend>/api/v1/thanh-toan/vnpay/ipn` với VNPay. Đây là điểm nhận kết quả để cập nhật đơn. Trang khách quay về đọc trạng thái đã ghi nhận và hiển thị đang chờ nếu IPN chưa đến.
 - Khi demo cục bộ, có thể bật `VNPAY_SIMULATION_ENABLED=true` cùng một `VNPAY_HASH_SECRET` riêng cho môi trường demo. Giữ cờ mô phỏng ở `false` cho môi trường dùng cổng thanh toán.
+- Cấu hình `VNPAY_QUERY_URL` và `VNPAY_QUERY_IP` cho cùng merchant. Backend định kỳ truy vấn VNPay khi link hết hạn và kiểm tra lại các khoản PayPal đang xử lý, kể cả khi khách đóng trang. Đơn chỉ mở lại cho hủy hoặc thanh toán mới sau khi biết kết quả giao dịch trước.
+- Nhân viên và quản trị viên xem các khoản đã thu cần đối soát qua `GET /api/v1/thanh-toan/can-doi-soat`. Danh sách có mã đơn, mã giao dịch ở cổng, số tiền, thời điểm và lý do. Khoản cần đối soát được ghi nhận riêng để phòng vé xử lý hoàn tiền theo quy trình của cổng.

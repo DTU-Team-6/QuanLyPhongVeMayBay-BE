@@ -34,7 +34,7 @@ class XoaVeServiceTest {
     @Mock private DatChoRepository datChoRepository;
     @Mock private HanhKhachRepository hanhKhachRepository;
     @Mock private HangVeChuyenBayRepository hangVeRepository;
-    @Mock private VnPayService vnPayService;
+    @Mock private DoiSoatThanhToanService doiSoatService;
     @InjectMocks private XoaVeService service;
 
     @Test

@@ -10,6 +10,7 @@ import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.exception.BusinessException;
 import com.team6.quanlyvemaybay.exception.ResourceNotFoundException;
+import com.team6.quanlyvemaybay.service.DoiSoatThanhToanService;
 import com.team6.quanlyvemaybay.service.PayPalService;
 import com.team6.quanlyvemaybay.service.ThanhToanService;
 import com.team6.quanlyvemaybay.service.VnPayService;
@@ -38,13 +39,16 @@ public class ThanhToanController {
     private final ThanhToanService thanhToanService;
     private final VnPayService vnPayService;
     private final PayPalService payPalService;
+    private final DoiSoatThanhToanService doiSoatService;
 
     public ThanhToanController(ThanhToanService thanhToanService,
                                VnPayService vnPayService,
-                               PayPalService payPalService) {
+                               PayPalService payPalService,
+                               DoiSoatThanhToanService doiSoatService) {
         this.thanhToanService = thanhToanService;
         this.vnPayService = vnPayService;
         this.payPalService = payPalService;
+        this.doiSoatService = doiSoatService;
     }
 
     @Operation(summary = "Tạo URL thanh toán theo phương thức lựa chọn (VNPay hoặc PayPal)")
@@ -125,8 +129,17 @@ public class ThanhToanController {
     @PostMapping("/paypal/capture")
     public ResponseEntity<ApiResponse<PaymentCallbackResponse>> capturePayPalOrder(
             @RequestParam String orderId) {
+        payPalService.prepareCapture(orderId);
         PaymentCallbackResponse response = payPalService.captureOrder(orderId);
         return ResponseEntity.ok(ApiResponse.ok(response, response.thongBao()));
+    }
+
+    @Operation(summary = "Liệt kê các khoản đã thu cần phòng vé đối soát")
+    @GetMapping("/can-doi-soat")
+    public ApiResponse<PageResponse<PaymentCallbackResponse>> getPaymentsToReconcile(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(doiSoatService.danhSachCanDoiSoat(page, size), "Lấy danh sách giao dịch cần đối soát");
     }
 
     @Operation(summary = "Xem lịch sử giao dịch vé máy bay (hỗ trợ lọc ngày, trạng thái, phân trang)")

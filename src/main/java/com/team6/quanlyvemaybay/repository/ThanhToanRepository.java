@@ -2,6 +2,8 @@ package com.team6.quanlyvemaybay.repository;
 
 import com.team6.quanlyvemaybay.entity.ThanhToan;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -35,14 +37,40 @@ public interface ThanhToanRepository extends JpaRepository<ThanhToan, Long>, Jpa
     @Query("select t from ThanhToan t where t.id = :id")
     Optional<ThanhToan> findForUpdate(@Param("id") Long id);
 
+    String PENDING_EXTERNAL_PAYMENT = """
+            t.trangThai = com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan.CHO_XU_LY
+            and (
+                (t.phuongThuc = com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan.VNPAY
+                    and t.maGiaoDich not like 'VNPSIM%')
+                or (t.phuongThuc = com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan.PAYPAL
+                    and (t.ghiChu like 'PAYPAL_CAPTURE_PENDING:%' or t.ghiChu like 'PayPal đang xử lý capture %'))
+            )
+            """;
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from ThanhToan t where t.datCho.id = :datChoId and " + PENDING_EXTERNAL_PAYMENT + " order by t.id")
+    List<ThanhToan> findBlockingPayments(@Param("datChoId") Long datChoId);
+
+    interface PendingPayment {
+        Long getId();
+        Long getDatChoId();
+        String getMaGiaoDich();
+        String getMaGiaoDichDoiTac();
+        com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan getPhuongThuc();
+        LocalDateTime getThoiGianThanhToan();
+    }
+
     @Query("""
-            select t from ThanhToan t
-            where t.datCho.id = :datChoId
-              and t.phuongThuc = com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan.VNPAY
-              and t.trangThai = com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan.CHO_XU_LY
-              and t.maGiaoDich not like 'VNPSIM%'
-              and t.thoiGianThanhToan > :since
-            """)
-    List<ThanhToan> findActiveVnPayPayments(@Param("datChoId") Long datChoId, @Param("since") LocalDateTime since);
+            select t.id as id, t.datCho.id as datChoId, t.maGiaoDich as maGiaoDich,
+                   t.maGiaoDichDoiTac as maGiaoDichDoiTac, t.phuongThuc as phuongThuc,
+                   t.thoiGianThanhToan as thoiGianThanhToan
+            from ThanhToan t where t.id > :afterId
+              and (t.phuongThuc = com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan.PAYPAL
+                   or t.thoiGianThanhToan <= :before)
+              and
+            """ + PENDING_EXTERNAL_PAYMENT + " order by t.id")
+    List<PendingPayment> findPendingForReconciliation(@Param("afterId") long afterId,
+                                                      @Param("before") LocalDateTime before, Pageable limit);
+
+    Page<ThanhToan> findByGhiChuStartingWithOrderByThoiGianThanhToanDescIdDesc(String prefix, Pageable pageable);
 }

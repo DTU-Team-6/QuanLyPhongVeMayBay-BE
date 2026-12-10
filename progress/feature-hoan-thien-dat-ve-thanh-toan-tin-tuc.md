@@ -66,3 +66,10 @@
 - VNPay và PayPal chỉ chuyển vé còn chờ sang đã thanh toán. Đơn đổi tổng tiền cần tạo giao dịch mới. Đơn có link VNPay thật còn hiệu lực cần chờ kết quả hoặc hết hạn trước khi hủy.
 - Chế độ VNPay mô phỏng chỉ chạy khi bật cờ cấu hình. Giao dịch VNPay qua cổng được ghi nhận từ IPN, trang khách quay về đọc trạng thái. Cách đăng ký IPN nằm trong README.
 - `gradlew.bat build` thành công, 204/204 test đạt. Chưa kiểm tra giao dịch trên cổng VNPay. Các đơn đã sai số liệu trước bản sửa cần đối soát riêng.
+
+### Rà lại giao dịch chờ và đối soát
+
+- VNPay dùng lại mã giao dịch trong thời hạn. Sau khi hết hạn, chờ kết quả truy vấn chính thức trước khi cho hủy hoặc tạo lượt thanh toán mới.
+- PayPal lưu yêu cầu capture trước khi gọi cổng. Giao dịch đang xử lý được kiểm tra lại định kỳ và giữ đơn chờ đến khi có kết quả.
+- Khoản tiền thu trùng, đến muộn hoặc lệch tổng đơn được lưu để nhân viên đối soát tại `/api/v1/thanh-toan/can-doi-soat`.
+- `gradlew.bat build` đạt 210/210 test. Đã kiểm tra luồng PayPal với máy chủ mô phỏng và xác thực phản hồi QueryDr bằng dữ liệu mô phỏng. Chưa chạy trên cổng VNPay/PayPal.
