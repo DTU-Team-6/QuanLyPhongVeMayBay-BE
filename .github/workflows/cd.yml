@@ -1,8 +1,8 @@
 name: CD
-# Khi merge vào main: build image BE và image chạy Flyway, đẩy lên GitHub Container Registry (ghcr.io)
+# Khi merge vào main hoặc develop: build image BE và image chạy Flyway, đẩy lên GitHub Container Registry (ghcr.io)
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
@@ -32,7 +32,8 @@ jobs:
         with:
           images: ${{ steps.names.outputs.base }}-be
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
             type=sha
       - uses: docker/build-push-action@v6
         with:
@@ -48,7 +49,8 @@ jobs:
         with:
           images: ${{ steps.names.outputs.base }}-migrate
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
             type=sha
       - uses: docker/build-push-action@v6
         with:
