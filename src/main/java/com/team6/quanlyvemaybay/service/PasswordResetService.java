@@ -133,6 +133,10 @@ public class PasswordResetService {
         if (tokenRepository.suDungNeuHopLe(hashGrant(grant), user.getId(), RESET, Instant.now(clock)) != 1) {
             return false;
         }
+        if (passwordEncoder.matches(request.newPassword(), user.getMatKhau())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED",
+                    "Mật khẩu mới phải khác mật khẩu hiện tại.");
+        }
         user.setMatKhau(passwordEncoder.encode(request.newPassword()));
         nguoiDungRepository.save(user);
         tokenRepository.thuHoiTheoNguoiDung(user.getId(), RESET);

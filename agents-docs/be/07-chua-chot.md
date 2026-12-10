@@ -80,6 +80,7 @@ Theo **RFC 9457** (`application/problem+json`, gồm `type`, `title`, `status`, 
 - Lưu giới hạn trong database tương thích MySQL để các instance dùng chung và giữ trạng thái sau khi khởi động lại; chỉ lưu mã băm email/IP. Địa chỉ IP là địa chỉ kết nối trực tiếp, không tin header do client gửi.
 - Email chứa mã 6 chữ số dùng một lần, hết hạn sau 15 phút. Mã được lưu dưới dạng BCrypt và bị vô hiệu sau 5 lần nhập sai; gửi mã mới vô hiệu mã trước.
 - `POST /api/v1/auth/verify-reset-code` xác nhận email và mã, sau đó đổi mã thành quyền đặt lại dùng một lần trong cookie `password_reset` HttpOnly, SameSite=Lax, Secure trên HTTPS; quyền này không kéo dài hạn của mã. `POST /api/v1/auth/reset-password` nhận email và mật khẩu mới, đồng thời xác thực cookie đó.
+- Mật khẩu mới phải khác mật khẩu hiện tại; nếu trùng, trả `PASSWORD_UNCHANGED` và quyền đặt lại vẫn có thể được dùng lại trước khi hết hạn.
 - Sau khi đặt lại thành công, thu hồi refresh token của tài khoản trừ phiên hiện tại nếu cookie refresh hợp lệ thuộc cùng tài khoản; access token đã cấp ở các phiên khác vẫn còn hiệu lực đến khi hết hạn.
 - Luồng mới không sử dụng các liên kết đặt lại mật khẩu đã gửi trước khi cập nhật.
 

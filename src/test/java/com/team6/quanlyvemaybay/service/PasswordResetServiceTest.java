@@ -13,11 +13,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -94,7 +99,7 @@ class PasswordResetServiceTest {
         assertTrue(result.grant().matches("[A-Za-z0-9_-]{43}"));
         assertEquals(NOW.plusSeconds(60), result.hetHan());
         assertNotEquals(result.grant(), token.getTokenHash());
-        assertEquals("old-hash", user.getMatKhau());
+        assertTrue(encoder.matches("Oldpass123", user.getMatKhau()));
         assertTrue(service.verifyCode(new VerifyResetCodeRequest("user@example.com", CODE)).isEmpty());
         when(tokens.suDungNeuHopLe(eq(token.getTokenHash()), eq(42L), eq(XacThucToken.Loai.QUEN_MAT_KHAU), eq(NOW)))
                 .thenReturn(1, 0);
@@ -144,6 +149,40 @@ class PasswordResetServiceTest {
         verifyNoInteractions(sessions);
     }
 
+    @Test
+    void resetRejectsTheCurrentPasswordOnlyAfterCheckingTheGrant() {
+        NguoiDung user = user();
+        PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+        var invalidGrantTransaction = new SimpleTransactionStatus();
+        var samePasswordTransaction = new SimpleTransactionStatus();
+        var retryTransaction = new SimpleTransactionStatus();
+        when(transactionManager.getTransaction(any())).thenReturn(
+                invalidGrantTransaction, samePasswordTransaction, retryTransaction);
+        ProxyFactory proxy = new ProxyFactory(service);
+        TransactionInterceptor transactionInterceptor = new TransactionInterceptor();
+        transactionInterceptor.setTransactionManager(transactionManager);
+        transactionInterceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        proxy.addAdvice(transactionInterceptor);
+        PasswordResetService transactionalService = (PasswordResetService) proxy.getProxy();
+        when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(user));
+        when(tokens.suDungNeuHopLe(anyString(), eq(42L), eq(XacThucToken.Loai.QUEN_MAT_KHAU), eq(NOW)))
+                .thenReturn(0, 1, 1);
+        ResetPasswordRequest samePassword = new ResetPasswordRequest("user@example.com", "Oldpass123");
+
+        assertFalse(transactionalService.reset(samePassword, "A".repeat(43), null));
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> transactionalService.reset(samePassword, "A".repeat(43), null));
+        assertEquals("PASSWORD_UNCHANGED", error.getCode());
+        verify(transactionManager).rollback(samePasswordTransaction);
+        assertTrue(encoder.matches("Oldpass123", user.getMatKhau()));
+        verify(users, never()).save(any());
+        verifyNoInteractions(sessions);
+
+        assertTrue(transactionalService.reset(new ResetPasswordRequest("user@example.com", "Newpass123"), "A".repeat(43), null));
+        verify(transactionManager).commit(retryTransaction);
+        assertTrue(encoder.matches("Newpass123", user.getMatKhau()));
+    }
+
     private XacThucToken token(Instant expires) {
         return new XacThucToken(42L, encoder.encode(CODE), XacThucToken.Loai.QUEN_MAT_KHAU, expires);
     }
@@ -152,7 +191,7 @@ class PasswordResetServiceTest {
         NguoiDung user = new NguoiDung();
         user.setId(42L);
         user.setTaiKhoanEmail("user@example.com");
-        user.setMatKhau("old-hash");
+        user.setMatKhau(encoder.encode("Oldpass123"));
         user.setTrangThai((byte) 1);
         return user;
     }
