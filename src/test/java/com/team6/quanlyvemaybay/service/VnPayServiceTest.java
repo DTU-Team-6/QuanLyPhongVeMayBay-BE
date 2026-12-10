@@ -1,6 +1,7 @@
 package com.team6.quanlyvemaybay.service;
 
 import com.team6.quanlyvemaybay.config.PaymentProperties;
+import com.team6.quanlyvemaybay.dto.payment.CloseReconciliationRequest;
 import com.team6.quanlyvemaybay.dto.payment.PaymentUrlResponse;
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.ThanhToan;
@@ -21,6 +22,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -218,6 +222,39 @@ class VnPayServiceTest {
         assertThat(DoiSoatThanhToanService.canDoiSoat(payment)).isTrue();
         assertThat(payment.getGhiChu()).contains("giao dịch đảo");
         assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
+    }
+
+    @Test
+    void ketQuaVnPayLapLaiGiuCaDongVaKetQuaMoiMoLai() {
+        DatCho booking = booking();
+        ThanhToan payment = new ThanhToan(REFERENCE, booking, PhuongThucThanhToan.VNPAY,
+                booking.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
+        stubPaymentLock(booking, payment);
+        var original = new VnPayQueryClient.Result(VnPayQueryClient.Outcome.REVIEW, null, "10001", "04");
+        service.reconcile(REFERENCE, original);
+        var reconciliation = new DoiSoatThanhToanService(payments, bookings);
+        var auth = UsernamePasswordAuthenticationToken.authenticated("admin", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            reconciliation.dongCa(REFERENCE, new CloseReconciliationRequest(
+                    CloseReconciliationRequest.KetQua.KHONG_THU_TIEN, "REVIEW-04", "Đã xác minh"));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        String ghiChuDongCa = payment.getGhiChu();
+
+        service.reconcile(REFERENCE, original);
+        service.handleIpn(signedResponse("04", "20000000"));
+
+        assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.THAT_BAI);
+        assertThat(payment.getGhiChu()).isEqualTo(ghiChuDongCa);
+        assertThat(DoiSoatThanhToanService.canDoiSoat(payment)).isFalse();
+
+        service.reconcile(REFERENCE, new VnPayQueryClient.Result(VnPayQueryClient.Outcome.REVIEW, null, "10001", "07"));
+
+        assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
+        assertThat(payment.getGhiChu()).contains("REVIEW-04", "bất thường (07)");
+        assertThat(DoiSoatThanhToanService.canDoiSoat(payment)).isTrue();
     }
 
     @Test

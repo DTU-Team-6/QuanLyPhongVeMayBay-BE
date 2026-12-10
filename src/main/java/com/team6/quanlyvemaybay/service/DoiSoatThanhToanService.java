@@ -23,6 +23,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class DoiSoatThanhToanService {
@@ -30,6 +31,7 @@ public class DoiSoatThanhToanService {
     static final String PAYPAL_CAPTURE_PENDING = "PAYPAL_CAPTURE_PENDING:";
     private static final String DA_DOI_SOAT = "DA_DOI_SOAT:";
     private static final String LICH_SU = "\nCa đã đóng trước đó:\n";
+    private static final String CA_DOI_SOAT = "\nCa đối soát:\n";
     private final ThanhToanRepository repository;
     private final DatChoRepository datChoRepository;
 
@@ -117,6 +119,18 @@ public class DoiSoatThanhToanService {
         return payment.getGhiChu() != null && payment.getGhiChu().startsWith(DA_DOI_SOAT);
     }
 
+    static boolean daDongCaVoiLyDo(ThanhToan payment, String partnerId, String lyDo) {
+        if (!daDongCa(payment) || (StringUtils.hasText(partnerId)
+                && !Objects.equals(partnerId, payment.getMaGiaoDichDoiTac()))) {
+            return false;
+        }
+        String note = payment.getGhiChu();
+        int start = note.indexOf(CA_DOI_SOAT);
+        if (start < 0) return false;
+        String previousReason = note.substring(start + CA_DOI_SOAT.length()).lines().findFirst().orElse("");
+        return previousReason.equals(CAN_DOI_SOAT + " " + lyDo);
+    }
+
     static boolean daTungDongCa(ThanhToan payment) {
         return !lichSuDongCa(payment).isEmpty();
     }
@@ -167,9 +181,9 @@ public class DoiSoatThanhToanService {
                     "Khoản thu này có thể là giao dịch duy nhất thanh toán cho vé đã xuất. Cần xử lý vé trước khi đóng ca.");
         }
 
-        String detail = StringUtils.hasText(request.ghiChu()) ? "\n" + request.ghiChu().strip() : "";
+        String detail = StringUtils.hasText(request.ghiChu()) ? "\nGhi chú: " + request.ghiChu().strip() : "";
         payment.setGhiChu(evidence + "\nNgười ghi nhận: " + auth.getName() + "\nThời điểm: " + LocalDateTime.now()
-                + detail + "\nCa đối soát:\n" + payment.getGhiChu());
+                + CA_DOI_SOAT + payment.getGhiChu() + detail);
         payment.setTrangThai(target);
         return toResponse(payment, "");
     }

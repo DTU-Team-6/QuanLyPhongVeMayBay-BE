@@ -215,14 +215,15 @@ public class VnPayService {
     }
 
     private static void danhDauBatThuong(ThanhToan payment, String partnerId, String code) {
-        if (payment.getTrangThai() == TrangThaiThanhToan.DA_HOAN_TIEN) {
+        String reason = "04".equals(code) ? "VNPay báo giao dịch đảo (04)."
+                : "VNPay báo giao dịch cần kiểm tra bất thường (07).";
+        if (payment.getTrangThai() == TrangThaiThanhToan.DA_HOAN_TIEN
+                || DoiSoatThanhToanService.daDongCaVoiLyDo(payment, partnerId, reason)) {
             return;
         }
         if (payment.getTrangThai() == TrangThaiThanhToan.THAT_BAI) {
             payment.setTrangThai(TrangThaiThanhToan.CHO_XU_LY);
         }
-        String reason = "04".equals(code) ? "VNPay báo giao dịch đảo (04)."
-                : "VNPay báo giao dịch cần kiểm tra bất thường (07).";
         DoiSoatThanhToanService.danhDauChoDoiSoat(payment, partnerId, reason);
     }
 

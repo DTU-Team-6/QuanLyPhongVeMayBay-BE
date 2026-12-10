@@ -109,3 +109,8 @@
 
 - Khách thử lại với cùng `maYeuCau` và cùng dữ liệu nhận lại đúng hai mã đặt chỗ. Khóa theo tài khoản trong giao dịch bảo đảm yêu cầu đồng thời đọc được kết quả đã lưu. Hai mã vẫn dùng ràng buộc duy nhất hiện có của `dat_cho`.
 - Thanh toán trả thời điểm máy chủ cùng thời hạn giữ chỗ. Bài kiểm tra xác nhận hai trường JSON có dạng ISO 8601.
+
+### Bỏ qua trạng thái VNPay đã đối soát
+
+- Ca đã đóng giữ nguyên trạng thái khi nhận lại đúng lý do và mã giao dịch VNPay. Tín hiệu mới vẫn đưa giao dịch trở lại danh sách đối soát.
+- `gradlew.bat build` đạt 241/241 test, gồm thử lại cùng mã yêu cầu và phiên đối soát nhận phản hồi lặp qua IPN lẫn truy vấn.
