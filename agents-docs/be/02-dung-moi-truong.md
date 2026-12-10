@@ -3,7 +3,7 @@
 ## Database dùng chung
 
 - Nhóm dùng TiDB Cloud Starter, database dùng chung `quanlyvemaybay_test`. Schema và dữ liệu được chia sẻ; không chạy test ghi/xoá trên database này.
-- Kết nối TiDB qua TLS xác minh danh tính. Mỗi thành viên dùng tài khoản riêng với quyền dữ liệu cần thiết; chủ DB giữ tài khoản có quyền DDL. Nhận thông tin kết nối qua kênh riêng, không đưa mật khẩu vào chat nhóm hoặc repo.
+- Kết nối TiDB qua TLS xác minh danh tính. Mỗi thành viên dùng tài khoản riêng với quyền dữ liệu cần thiết; áp dụng migration cần tài khoản migrator được chủ DB cấp và có đủ quyền. Nhận thông tin kết nối qua kênh riêng, không đưa mật khẩu vào chat nhóm hoặc repo.
 - MySQL cục bộ là môi trường riêng, không phải database dùng chung. `application.yml` vẫn mặc định kết nối MySQL local nếu không ghi đè URL.
 
 ## Chuẩn bị và chạy BE
@@ -28,8 +28,8 @@
    ./gradlew bootRun
    ```
 
-   Chỉ dùng `unset` như trên khi chạy bằng tài khoản thường, không dùng khi chủ DB đang áp dụng migration bằng tài khoản quản trị. Mở terminal mới phải nạp lại `.env`. Thành công khi log có `Started QuanlyvemaybayApplication`.
-6. Flyway kiểm tra migration khi BE khởi động; tài khoản thành viên không có quyền DDL. Nếu có migration chưa được chủ DB áp dụng, dừng và báo chủ DB. Xem quy trình và xử lý lỗi trong `03-database.md`.
+   Chỉ dùng `unset` như trên khi chạy bằng tài khoản thường, không dùng khi chủ DB đang áp dụng migration bằng tài khoản migrator. Mở terminal mới phải nạp lại `.env`. Thành công khi log có `Started QuanlyvemaybayApplication`.
+6. Flyway kiểm tra migration khi BE khởi động; tài khoản thành viên không có quyền DDL. Nếu có migration chưa được áp dụng, dừng và báo chủ DB; việc áp dụng cần tài khoản migrator. Xem quy trình và xử lý lỗi trong `03-database.md`.
 
 Không chạy trực tiếp `schema.sql` trên database có dữ liệu: file chứa lệnh `DROP TABLE`. Không tự baseline database không rỗng hoặc sửa lịch sử Flyway.
 

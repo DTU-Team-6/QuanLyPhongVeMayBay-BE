@@ -22,21 +22,21 @@
 
 ## Áp dụng migration trên TiDB dùng chung
 
-- Mỗi thành viên dùng tài khoản riêng; tài khoản ứng dụng chỉ có quyền dữ liệu cần thiết, không dùng tài khoản quản trị thường xuyên. Chủ DB giữ quyền DDL. Không đưa thông tin xác thực vào repo hay chat nhóm.
-- Migration mới được tạo cùng code liên quan và thông báo cho chủ DB. Sau khi merge, chủ DB xác nhận database đích, sao lưu và kiểm tra quyền, pull code mới rồi chạy BE một lần với `FLYWAY_USER` và `FLYWAY_PASSWORD` quản trị chỉ trong phiên terminal. Khi migration thành công, chủ DB báo nhóm pull và chạy BE. Kiểm tra tài khoản thường có thể chạy Flyway ở trạng thái không còn migration chờ; không mặc định quyền đọc luôn đủ.
-- Với Bash, sau khi nạp `.env` tin cậy, chủ DB có thể đặt tạm thông tin Flyway như sau:
+- Mỗi thành viên dùng tài khoản riêng; tài khoản ứng dụng chỉ có quyền dữ liệu cần thiết. Để **áp dụng migration vào database**, dùng tài khoản **migrator** được chủ DB cấp và có đủ quyền cho migration đó; không dùng tài khoản ứng dụng thông thường. Việc tạo file migration trong repo không tự áp dụng migration vào database.
+- Migration mới được tạo cùng code liên quan và thông báo cho chủ DB. Sau khi merge, chủ DB xác nhận database đích, sao lưu và kiểm tra quyền, pull code mới rồi chạy BE một lần với `FLYWAY_USER` và `FLYWAY_PASSWORD` của tài khoản migrator chỉ trong phiên terminal. Khi migration thành công, chủ DB báo nhóm pull và chạy BE. Kiểm tra tài khoản thường có thể chạy Flyway ở trạng thái không còn migration chờ; không mặc định quyền đọc luôn đủ.
+- Với Bash, sau khi nạp `.env` tin cậy, chủ DB hoặc người được uỷ quyền có thể đặt tạm thông tin Flyway như sau:
 
   ```bash
   unset SPRING_FLYWAY_USER SPRING_FLYWAY_PASSWORD SPRING_FLYWAY_BASELINE_ON_MIGRATE
-  export FLYWAY_USER='<tài-khoản-quản-trị>'
-  read -r -s -p 'Mật khẩu quản trị: ' FLYWAY_PASSWORD; echo
+  export FLYWAY_USER='<tài-khoản-migrator>'
+  read -r -s -p 'Mật khẩu migrator: ' FLYWAY_PASSWORD; echo
   export FLYWAY_PASSWORD
   ./gradlew bootRun
   unset FLYWAY_USER FLYWAY_PASSWORD
   ```
 
-  Với Zsh dùng `read -rs 'FLYWAY_PASSWORD?Mật khẩu quản trị: '; echo`. Không ghi thông tin quản trị vào `.env` dùng thường xuyên. Nếu terminal đã nạp `FLYWAY_USER` hoặc `FLYWAY_PASSWORD` từ `.env`, phải bỏ chúng trước khi chạy bằng tài khoản thường.
-- `baseline-on-migrate` đang tắt. Nếu gặp schema không rỗng chưa có lịch sử, dừng và báo chủ DB; không tự baseline hay sửa tay `flyway_schema_history`. Database rỗng cần tài khoản có quyền DDL để chạy `V1`; xác minh sự tương thích TiDB và kết quả trên database cô lập trước.
+  Với Zsh dùng `read -rs 'FLYWAY_PASSWORD?Mật khẩu migrator: '; echo`. Không ghi thông tin migrator vào repo, chat nhóm hoặc `.env` dùng thường xuyên. Nếu terminal đã nạp `FLYWAY_USER` hoặc `FLYWAY_PASSWORD` từ `.env`, phải bỏ chúng trước khi chạy bằng tài khoản thường. Khi không đặt hai biến này, Flyway dùng `DB_USERNAME` và `DB_PASSWORD`; không nhầm tài khoản ứng dụng với migrator.
+- `baseline-on-migrate` đang tắt. Nếu gặp schema không rỗng chưa có lịch sử, dừng và báo chủ DB; không tự baseline hay sửa tay `flyway_schema_history`. Database rỗng cần tài khoản migrator có quyền DDL để chạy `V1`; xác minh sự tương thích TiDB và kết quả trên database cô lập trước.
 - Khi migration lỗi hoặc validate/checksum thất bại, dừng chạy lại, giữ log đã che thông tin nhạy cảm và báo chủ DB. DDL có thể đã áp dụng một phần; sao lưu, đối chiếu schema và xác định phương án khôi phục trước mọi thao tác. Không tự xoá dữ liệu hoặc dòng lịch sử Flyway.
 - TiDB có giới hạn tương thích MySQL: kiểm thử migration trên môi trường cô lập cùng loại và phiên bản trước khi áp dụng; không giả định `CREATE TABLE ... SELECT` hoặc cú pháp MySQL bất kỳ luôn được hỗ trợ.
 
