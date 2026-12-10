@@ -35,7 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -411,27 +411,15 @@ public class PayPalService {
         conn.setRequestProperty("Authorization", "Bearer " + token);
         conn.setRequestProperty("Content-Type", "application/json");
 
-        String payload = String.format(Locale.US, """
-                {
-                  "intent": "CAPTURE",
-                  "purchase_units": [
-                    {
-                      "reference_id": "%s",
-                      "amount": {
-                        "currency_code": "USD",
-                        "value": "%.2f"
-                      }
-                    }
-                  ],
-                  "application_context": {
-                    "return_url": "%s",
-                    "cancel_url": "%s"
-                  }
-                }
-                """, maGiaoDich, usdAmount, returnUrl, cancelUrl);
+        byte[] payload = objectMapper.writeValueAsBytes(Map.of(
+                "intent", "CAPTURE",
+                "purchase_units", List.of(Map.of(
+                        "reference_id", maGiaoDich,
+                        "amount", Map.of("currency_code", "USD", "value", usdAmount.toPlainString()))),
+                "application_context", Map.of("return_url", returnUrl, "cancel_url", cancelUrl)));
 
         try (OutputStream os = conn.getOutputStream()) {
-            os.write(payload.getBytes(StandardCharsets.UTF_8));
+            os.write(payload);
         }
 
         return readJson(conn);

@@ -29,6 +29,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -36,6 +38,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -68,6 +71,42 @@ class PayPalServiceTest {
     @AfterEach
     void clearAuthentication() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void taoOrderBaoToanKyTuTrongUrlVaBaoGia() throws IOException {
+        var request = new AtomicReference<JsonNode>();
+        var mapper = new ObjectMapper();
+        HttpServer provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        provider.createContext("/v1/oauth2/token", exchange -> respond(exchange, "{\"access_token\":\"test\"}"));
+        provider.createContext("/v2/checkout/orders", exchange -> {
+            request.set(mapper.readTree(exchange.getRequestBody()));
+            respond(exchange, """
+                    {"id":"ORDER-TEST","links":[{"rel":"approve","href":"https://example.test/approve"}]}
+                    """);
+        });
+        provider.start();
+        try {
+            PaymentProperties properties = new PaymentProperties();
+            properties.getPaypal().setBaseUrl("http://127.0.0.1:" + provider.getAddress().getPort());
+            properties.getPaypal().setClientId("test");
+            properties.getPaypal().setClientSecret("test");
+            var checkout = new PayPalService(properties, payments, bookings, tickets, giuChoService);
+            var booking = new DatCho();
+            booking.setId(3L);
+            booking.setTongGiaBan(new BigDecimal("200000"));
+            String returnUrl = "https://example.test/return?label=\"Vé đi\"&source=app";
+            String cancelUrl = "https://example.test/cancel?source=app";
+
+            var result = checkout.createOrder(booking, returnUrl, cancelUrl);
+
+            assertThat(request.get().at("/application_context/return_url").asString()).isEqualTo(returnUrl);
+            assertThat(request.get().at("/application_context/cancel_url").asString()).isEqualTo(cancelUrl);
+            assertThat(request.get().at("/purchase_units/0/amount/value").asString()).isEqualTo("7.87");
+            assertThat(request.get().at("/purchase_units/0/reference_id").asString()).isEqualTo(result.maGiaoDich());
+        } finally {
+            provider.stop(0);
+        }
     }
 
     @Test

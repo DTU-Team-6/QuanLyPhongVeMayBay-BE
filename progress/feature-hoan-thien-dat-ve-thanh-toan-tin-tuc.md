@@ -99,3 +99,8 @@
 - Quản trị viên ghi nhận kết quả đã xác minh trên cổng. Ca giữ mã xác nhận, người thực hiện, thời điểm và lý do cũ. Trạng thái giao dịch sau khi đóng ca giải phóng khóa của giao dịch đó.
 - Khoản thu VNPay được xác nhận sau khi ca từng đóng phải qua đối soát. Phản hồi mâu thuẫn đến sau giữ nguyên lịch sử đóng ca.
 - Kiểm thử đạt các ca kiểm tra quyền, ghi nhận hoàn tiền, ngăn đóng khi vé cần xử lý trước và bảo toàn lịch sử đối soát.
+
+### Tạo payload PayPal
+
+- Jackson tạo JSON cho yêu cầu tạo order. Máy chủ PayPal mô phỏng xác nhận URL có ký tự đặc biệt được đọc đúng và báo giá USD giữ nguyên.
+- `gradlew.bat build` đạt 240/240 test. Các bài kiểm tra giao dịch dùng cổng mô phỏng.
