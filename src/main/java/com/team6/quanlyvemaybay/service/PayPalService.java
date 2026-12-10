@@ -151,14 +151,13 @@ public class PayPalService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "MISSING_ORDER_ID", "Mã đơn hàng PayPal (orderId) không được để trống");
         }
 
-        ThanhToan thanhToan = thanhToanRepository.findByMaGiaoDichDoiTac(orderId)
-                .orElseGet(() -> thanhToanRepository.findByMaGiaoDich(orderId)
-                        .orElseThrow(() -> new ResourceNotFoundException("PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán cho mã PayPal: " + orderId)));
-        if (thanhToan.getPhuongThuc() != PhuongThucThanhToan.PAYPAL) {
-            throw new ResourceNotFoundException("PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán cho mã PayPal: " + orderId);
-        }
-
-        DatCho datCho = thanhToan.getDatCho();
+        var reference = thanhToanRepository.findPayPalReferenceByMaDoiTac(orderId)
+                .or(() -> thanhToanRepository.findReferenceByMaGiaoDich(orderId))
+                .orElseThrow(PayPalService::paymentNotFound);
+        DatCho datCho = datChoRepository.findForUpdate(reference.getDatChoId()).orElseThrow(PayPalService::paymentNotFound);
+        ThanhToan thanhToan = thanhToanRepository.findForUpdate(reference.getId())
+                .filter(payment -> payment.getPhuongThuc() == PhuongThucThanhToan.PAYPAL)
+                .orElseThrow(PayPalService::paymentNotFound);
 
         // Idempotency: nếu đã thành công rồi thì trả về luôn
         if (thanhToan.getTrangThai() == TrangThaiThanhToan.THANH_CONG) {
@@ -182,6 +181,12 @@ public class PayPalService {
         if (datCho.getTrangThai() == TrangThaiDatCho.DA_THANH_TOAN) {
             throw new BusinessException(HttpStatus.CONFLICT, "ALREADY_PAID", "Đơn đặt chỗ này đã được thanh toán");
         }
+        if (thanhToan.getSoTien().compareTo(datCho.getTongGiaBan()) != 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_AMOUNT_CHANGED",
+                    "Tổng tiền đơn đã thay đổi. Vui lòng tạo giao dịch mới.");
+        }
+        List<VeMayBay> tickets = veMayBayRepository.findAllForUpdate(datCho.getId());
+        VeMayBayService.kiemTraTongTienSauHuy(datCho, tickets);
 
         PaymentProperties.PayPalProperties ppConfig = paymentProperties.getPaypal();
         boolean isSuccess;
@@ -269,11 +274,9 @@ public class PayPalService {
             datChoRepository.save(datCho);
             thanhToanRepository.save(thanhToan);
 
-            List<VeMayBay> tickets = veMayBayRepository.findByDatChoId(datCho.getId());
-            if (!tickets.isEmpty()) {
-                tickets.forEach(t -> t.setTrangThai(TrangThaiVe.DA_THANH_TOAN));
-                veMayBayRepository.saveAll(tickets);
-            }
+            tickets.stream()
+                    .filter(ticket -> ticket.getTrangThai() == TrangThaiVe.CHO_THANH_TOAN)
+                    .forEach(ticket -> ticket.setTrangThai(TrangThaiVe.DA_THANH_TOAN));
 
             return new PaymentCallbackResponse(
                     thanhToan.getMaGiaoDich(),
@@ -437,6 +440,10 @@ public class PayPalService {
 
     private static boolean isSimulatedOrderId(String orderId) {
         return orderId.startsWith(SIMULATED_ORDER_PREFIX) || orderId.startsWith(LEGACY_SIMULATED_ORDER_PREFIX);
+    }
+
+    private static ResourceNotFoundException paymentNotFound() {
+        return new ResourceNotFoundException("PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán PayPal.");
     }
 
     private static boolean isBlank(String value) {

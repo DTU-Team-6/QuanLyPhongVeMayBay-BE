@@ -52,7 +52,7 @@ public class ThanhToanService {
 
     @Transactional
     public PaymentUrlResponse createPaymentUrl(CreatePaymentUrlRequest req, String clientIp) {
-        DatCho datCho = datChoRepository.findById(req.datChoId())
+        DatCho datCho = datChoRepository.findForUpdate(req.datChoId())
                 .orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt chỗ với ID: " + req.datChoId()));
 
         org.springframework.security.core.Authentication auth =
@@ -73,6 +73,9 @@ public class ThanhToanService {
         }
 
         PhuongThucThanhToan phuongThuc = req.phuongThuc() != null ? req.phuongThuc() : PhuongThucThanhToan.VNPAY;
+        if (datCho.getTrangThai() == TrangThaiDatCho.CHO_THANH_TOAN) {
+            VeMayBayService.kiemTraTongTienSauHuy(datCho, veMayBayRepository.findAllForUpdate(datCho.getId()));
+        }
 
         return switch (phuongThuc) {
             case VNPAY -> vnPayService.createPaymentUrl(datCho, req.bankCode(), clientIp, req.returnUrl());

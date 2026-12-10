@@ -5,6 +5,7 @@ import com.team6.quanlyvemaybay.dto.common.PageResponse;
 import com.team6.quanlyvemaybay.dto.ticket.TieuChiTimVe;
 import com.team6.quanlyvemaybay.dto.ticket.VeDanhSachResponse;
 import com.team6.quanlyvemaybay.entity.ChuyenBay;
+import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.VeMayBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiVe;
 import com.team6.quanlyvemaybay.exception.BusinessException;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -22,6 +24,20 @@ public class VeMayBayService {
 
     public VeMayBayService(VeMayBayRepository veMayBayRepository) {
         this.veMayBayRepository = veMayBayRepository;
+    }
+
+    static void kiemTraTongTienSauHuy(DatCho booking, List<VeMayBay> tickets) {
+        if (tickets.stream().noneMatch(ticket -> ticket.getTrangThai() == TrangThaiVe.DA_HUY)) {
+            return;
+        }
+        List<VeMayBay> active = tickets.stream()
+                .filter(ticket -> ticket.getTrangThai() == TrangThaiVe.CHO_THANH_TOAN)
+                .toList();
+        BigDecimal amount = active.stream().map(VeMayBay::getTongGia).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (active.isEmpty() || amount.compareTo(booking.getTongGiaBan()) != 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_AMOUNT_CHANGED",
+                    "Tổng tiền đơn không khớp với các vé còn hiệu lực. Vui lòng liên hệ phòng vé để đối soát.");
+        }
     }
 
     @Transactional(readOnly = true)

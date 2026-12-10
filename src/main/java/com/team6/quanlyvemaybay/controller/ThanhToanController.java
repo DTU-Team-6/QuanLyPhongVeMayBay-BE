@@ -8,6 +8,8 @@ import com.team6.quanlyvemaybay.dto.payment.PaymentUrlResponse;
 import com.team6.quanlyvemaybay.dto.payment.TransactionHistoryDto;
 import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
+import com.team6.quanlyvemaybay.exception.BusinessException;
+import com.team6.quanlyvemaybay.exception.ResourceNotFoundException;
 import com.team6.quanlyvemaybay.service.PayPalService;
 import com.team6.quanlyvemaybay.service.ThanhToanService;
 import com.team6.quanlyvemaybay.service.VnPayService;
@@ -15,6 +17,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +33,7 @@ import java.util.Map;
 @RequestMapping("/api/v1/thanh-toan")
 @Tag(name = "Thanh toán", description = "Các API tạo URL thanh toán VNPay/PayPal, callback và lịch sử giao dịch")
 public class ThanhToanController {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ThanhToanController.class);
 
     private final ThanhToanService thanhToanService;
     private final VnPayService vnPayService;
@@ -68,12 +73,36 @@ public class ThanhToanController {
         return ResponseEntity.ok(ApiResponse.ok(response, "Khởi tạo URL thanh toán VNPay thành công"));
     }
 
-    @Operation(summary = "Tiếp nhận callback kết quả thanh toán từ VNPay")
+    @Operation(summary = "Đọc kết quả VNPay khi khách trở về trang thanh toán")
     @GetMapping("/vnpay/callback")
     public ResponseEntity<ApiResponse<PaymentCallbackResponse>> handleVnPayCallback(
             @RequestParam Map<String, String> queryParams) {
         PaymentCallbackResponse response = vnPayService.handleCallback(queryParams);
         return ResponseEntity.ok(ApiResponse.ok(response, response.thongBao()));
+    }
+
+    @Operation(summary = "Nhận thông báo thanh toán trực tiếp từ máy chủ VNPay")
+    @GetMapping("/vnpay/ipn")
+    public Map<String, String> handleVnPayIpn(@RequestParam Map<String, String> queryParams) {
+        try {
+            vnPayService.handleIpn(queryParams);
+        } catch (ResourceNotFoundException exception) {
+            return Map.of("RspCode", "01", "Message", "Order not found");
+        } catch (BusinessException exception) {
+            return switch (exception.getCode()) {
+                case "INVALID_CHECKSUM" -> Map.of("RspCode", "97", "Message", "Invalid signature");
+                case "INVALID_AMOUNT" -> Map.of("RspCode", "04", "Message", "Invalid amount");
+                case "PAYMENT_ALREADY_RECORDED" -> Map.of("RspCode", "02", "Message", "Order already confirmed");
+                default -> {
+                    LOGGER.warn("Không cập nhật được IPN VNPay. Lỗi nghiệp vụ {}", exception.getCode());
+                    yield Map.of("RspCode", "99", "Message", "Unable to update order");
+                }
+            };
+        } catch (RuntimeException exception) {
+            LOGGER.error("Không xử lý được IPN VNPay", exception);
+            return Map.of("RspCode", "99", "Message", "Unable to update order");
+        }
+        return Map.of("RspCode", "00", "Message", "Confirm success");
     }
 
     @Operation(summary = "Tạo Order thanh toán PayPal Sandbox")

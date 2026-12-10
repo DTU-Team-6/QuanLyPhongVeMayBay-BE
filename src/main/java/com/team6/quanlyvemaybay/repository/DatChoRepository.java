@@ -1,5 +1,9 @@
 package com.team6.quanlyvemaybay.repository;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
+
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.repository.projection.StaffAggregationRow;
@@ -17,6 +21,10 @@ import java.util.List;
 public interface DatChoRepository extends JpaRepository<DatCho, Long> {
 
     java.util.Optional<DatCho> findByMaDatCho(String maDatCho);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select dc from DatCho dc where dc.id = :id")
+    Optional<DatCho> findForUpdate(@Param("id") Long id);
 
     @Query("""
             SELECT dc FROM DatCho dc

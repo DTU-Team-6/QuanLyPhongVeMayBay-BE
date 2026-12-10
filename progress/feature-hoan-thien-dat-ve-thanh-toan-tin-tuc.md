@@ -59,3 +59,10 @@
 - Xác minh lại 2026-12-01 (sau khi mục 3 đã commit): `javac` toàn bộ 173 file nguồn
   `EXIT=0`, 0 lỗi; `-Xlint:deprecation` 0 cảnh báo.
 - Chưa chạy được `./gradlew build` (cần mạng để Gradle resolve plugin Spring Boot).
+
+## Cập nhật 2026-12-10
+
+- Hủy từng vé trả ghế nếu khách có ghế, cập nhật số khách và tổng tiền, đồng thời đóng đơn khi hết vé. Hủy cả đơn chỉ trả ghế cho các vé còn chờ thanh toán.
+- VNPay và PayPal chỉ chuyển vé còn chờ sang đã thanh toán. Đơn đổi tổng tiền cần tạo giao dịch mới. Đơn có link VNPay thật còn hiệu lực cần chờ kết quả hoặc hết hạn trước khi hủy.
+- Chế độ VNPay mô phỏng chỉ chạy khi bật cờ cấu hình. Giao dịch VNPay qua cổng được ghi nhận từ IPN, trang khách quay về đọc trạng thái. Cách đăng ký IPN nằm trong README.
+- `gradlew.bat build` thành công, 204/204 test đạt. Chưa kiểm tra giao dịch trên cổng VNPay. Các đơn đã sai số liệu trước bản sửa cần đối soát riêng.

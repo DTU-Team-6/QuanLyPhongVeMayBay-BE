@@ -80,9 +80,12 @@ public interface VeMayBayRepository extends JpaRepository<VeMayBay, Long> {
     @Query("select v from VeMayBay v join fetch v.datCho where v.id = :id")
     Optional<VeMayBay> findForTicketUpdate(@Param("id") Long id);
 
+    @Query("select v.datCho.id from VeMayBay v where v.id = :id")
+    Optional<Long> findDatChoId(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select v from VeMayBay v join fetch v.datCho where v.id = :id")
-    Optional<VeMayBay> findForCancellation(@Param("id") Long id);
+    @Query("select v from VeMayBay v where v.datCho.id = :datChoId order by v.id")
+    List<VeMayBay> findAllForUpdate(@Param("datChoId") Long datChoId);
 
     List<VeMayBay> findByDatChoId(Long datChoId);
 

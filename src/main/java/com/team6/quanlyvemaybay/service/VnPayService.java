@@ -18,23 +18,31 @@ import com.team6.quanlyvemaybay.repository.VeMayBayRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
-/**
- * Service xử lý tích hợp cổng thanh toán VNPay Sandbox.
- */
 @Service
 public class VnPayService {
-
     private static final DateTimeFormatter VNP_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final ZoneId VNP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final int PAYMENT_VALID_MINUTES = 15;
+    private static final String SIMULATION_PREFIX = "VNPSIM";
 
     private final PaymentProperties paymentProperties;
     private final ThanhToanRepository thanhToanRepository;
@@ -60,249 +68,229 @@ public class VnPayService {
             throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_CANCELLED", "Đơn đặt chỗ này đã bị hủy");
         }
 
-        String maGiaoDich = "VNP" + System.currentTimeMillis() + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
-        ThanhToan thanhToan = new ThanhToan(
-                maGiaoDich,
-                datCho,
-                PhuongThucThanhToan.VNPAY,
-                datCho.getTongGiaBan(),
-                TrangThaiThanhToan.CHO_XU_LY
-        );
-        thanhToan.setGhiChu("Khởi tạo thanh toán VNPay cho đơn " + datCho.getMaDatCho());
-        thanhToanRepository.save(thanhToan);
-
-        PaymentProperties.VnPayProperties vnpConfig = paymentProperties.getVnpay();
-        long amountVnd = datCho.getTongGiaBan().multiply(BigDecimal.valueOf(100)).longValue();
-        LocalDateTime now = LocalDateTime.now();
-
-        Map<String, String> vnpParams = new HashMap<>();
-        vnpParams.put("vnp_Version", "2.1.0");
-        vnpParams.put("vnp_Command", "pay");
-        vnpParams.put("vnp_TmnCode", vnpConfig.getTmnCode());
-        vnpParams.put("vnp_Amount", String.valueOf(amountVnd));
-        vnpParams.put("vnp_CurrCode", "VND");
-        vnpParams.put("vnp_TxnRef", maGiaoDich);
-        vnpParams.put("vnp_OrderInfo", "Thanh toan ve may bay " + datCho.getMaDatCho());
-        vnpParams.put("vnp_OrderType", "other");
-        vnpParams.put("vnp_Locale", "vn");
-        vnpParams.put("vnp_ReturnUrl", customReturnUrl != null && !customReturnUrl.isBlank() ? customReturnUrl : vnpConfig.getReturnUrl());
-        vnpParams.put("vnp_IpAddr", (clientIp != null && !clientIp.isBlank()) ? clientIp : "127.0.0.1");
-        vnpParams.put("vnp_CreateDate", now.format(VNP_DATE_FORMAT));
-        vnpParams.put("vnp_ExpireDate", now.plusMinutes(15).format(VNP_DATE_FORMAT));
-
-        if (bankCode != null && !bankCode.isBlank()) {
-            vnpParams.put("vnp_BankCode", bankCode.trim().toUpperCase());
+        PaymentProperties.VnPayProperties config = paymentProperties.getVnpay();
+        boolean simulate = config.isSimulationEnabled();
+        String secret = requireSecret();
+        if (!simulate) {
+            requireMerchant();
         }
+        String reference = (simulate ? SIMULATION_PREFIX : "VNP")
+                + UUID.randomUUID().toString().replace("-", "");
+        String returnUrl = StringUtils.hasText(customReturnUrl) ? customReturnUrl : config.getReturnUrl();
+        ThanhToan payment = new ThanhToan(reference, datCho, PhuongThucThanhToan.VNPAY,
+                datCho.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
 
-        List<String> fieldNames = new ArrayList<>(vnpParams.keySet());
-        Collections.sort(fieldNames);
-
-        StringBuilder hashData = new StringBuilder();
-        StringBuilder query = new StringBuilder();
-
-        for (String fieldName : fieldNames) {
-            String fieldValue = vnpParams.get(fieldName);
-            if (fieldValue != null && !fieldValue.isBlank()) {
-                String encodedKey = URLEncoder.encode(fieldName, StandardCharsets.US_ASCII);
-                String encodedVal = URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII);
-
-                hashData.append(fieldName).append('=').append(encodedVal).append('&');
-                query.append(encodedKey).append('=').append(encodedVal).append('&');
-            }
-        }
-
-        if (hashData.length() > 0) {
-            hashData.setLength(hashData.length() - 1);
-            query.setLength(query.length() - 1);
-        }
-
-        String secureHash = hmacSHA512(vnpConfig.getHashSecret(), hashData.toString());
-
-        String effectiveReturnUrl = (customReturnUrl != null && !customReturnUrl.isBlank()) ? customReturnUrl : vnpConfig.getReturnUrl();
         String paymentUrl;
-
-        // Nếu dùng mã TMN mặc định của đồ án (DTUTEAM6) hoặc mã chưa đăng ký thực tế trên sandbox.vnpayment.vn:
-        // Tự động mô phỏng chuyển tiếp về Return URL với đầy đủ tham số kết quả và chữ ký HMAC-SHA512 hợp lệ để hoàn tất đơn trong môi trường test
-        if ("DTUTEAM6".equalsIgnoreCase(vnpConfig.getTmnCode()) || vnpConfig.getTmnCode().toUpperCase().startsWith("DTU")) {
-            Map<String, String> cbParams = new HashMap<>();
-            cbParams.put("vnp_Amount", String.valueOf(amountVnd));
-            cbParams.put("vnp_BankCode", (bankCode != null && !bankCode.isBlank()) ? bankCode.trim().toUpperCase() : "NCB");
-            cbParams.put("vnp_BankTranNo", "VNP" + System.currentTimeMillis());
-            cbParams.put("vnp_CardType", "ATM");
-            cbParams.put("vnp_OrderInfo", "Thanh toan ve may bay " + datCho.getMaDatCho());
-            cbParams.put("vnp_PayDate", now.format(VNP_DATE_FORMAT));
-            cbParams.put("vnp_ResponseCode", "00");
-            cbParams.put("vnp_TmnCode", vnpConfig.getTmnCode());
-            cbParams.put("vnp_TransactionNo", String.valueOf(System.currentTimeMillis()).substring(3));
-            cbParams.put("vnp_TransactionStatus", "00");
-            cbParams.put("vnp_TxnRef", maGiaoDich);
-
-            List<String> cbFieldNames = new ArrayList<>(cbParams.keySet());
-            Collections.sort(cbFieldNames);
-
-            StringBuilder cbHashData = new StringBuilder();
-            StringBuilder cbQuery = new StringBuilder();
-            for (String fieldName : cbFieldNames) {
-                String fieldValue = cbParams.get(fieldName);
-                if (fieldValue != null && !fieldValue.isBlank()) {
-                    String encKey = URLEncoder.encode(fieldName, StandardCharsets.US_ASCII);
-                    String encVal = URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII);
-
-                    cbHashData.append(fieldName).append('=').append(encVal).append('&');
-                    cbQuery.append(encKey).append('=').append(encVal).append('&');
-                }
-            }
-            if (cbHashData.length() > 0) {
-                cbHashData.setLength(cbHashData.length() - 1);
-                cbQuery.setLength(cbQuery.length() - 1);
-            }
-            String cbSecureHash = hmacSHA512(vnpConfig.getHashSecret(), cbHashData.toString());
-            String separator = effectiveReturnUrl.contains("?") ? "&" : "?";
-            paymentUrl = effectiveReturnUrl + separator + cbQuery + "&vnp_SecureHash=" + cbSecureHash;
+        if (simulate) {
+            // Mã mô phỏng riêng của ứng dụng không dùng được để xác nhận IPN từ VNPay.
+            payment.setGhiChu("Giao dịch VNPay mô phỏng");
+            String separator = returnUrl.contains("?") ? "&" : "?";
+            paymentUrl = returnUrl + separator + "vnp_TxnRef=" + reference
+                    + "&vnp_SimToken=" + simulationToken(secret, reference);
         } else {
-            paymentUrl = vnpConfig.getPayUrl() + "?" + query + "&vnp_SecureHash=" + secureHash;
+            LocalDateTime now = LocalDateTime.now(VNP_ZONE);
+            Map<String, String> params = new HashMap<>();
+            params.put("vnp_Version", "2.1.0");
+            params.put("vnp_Command", "pay");
+            params.put("vnp_TmnCode", config.getTmnCode());
+            params.put("vnp_Amount", datCho.getTongGiaBan().movePointRight(2).toBigIntegerExact().toString());
+            params.put("vnp_CurrCode", "VND");
+            params.put("vnp_TxnRef", reference);
+            params.put("vnp_OrderInfo", "Thanh toan ve may bay " + datCho.getMaDatCho());
+            params.put("vnp_OrderType", "other");
+            params.put("vnp_Locale", "vn");
+            params.put("vnp_ReturnUrl", returnUrl);
+            params.put("vnp_IpAddr", StringUtils.hasText(clientIp) ? clientIp : "127.0.0.1");
+            params.put("vnp_CreateDate", now.format(VNP_DATE_FORMAT));
+            params.put("vnp_ExpireDate", now.plusMinutes(PAYMENT_VALID_MINUTES).format(VNP_DATE_FORMAT));
+            if (StringUtils.hasText(bankCode)) {
+                params.put("vnp_BankCode", bankCode.trim().toUpperCase(Locale.ROOT));
+            }
+            String query = encodeParams(params);
+            paymentUrl = config.getPayUrl() + "?" + query + "&vnp_SecureHash=" + hmacSHA512(secret, query);
         }
 
-        return new PaymentUrlResponse(
-                paymentUrl,
-                maGiaoDich,
-                datCho.getId(),
-                datCho.getMaDatCho(),
-                datCho.getTongGiaBan(),
-                null,
-                PhuongThucThanhToan.VNPAY
-        );
+        thanhToanRepository.save(payment);
+        return new PaymentUrlResponse(paymentUrl, reference, datCho.getId(), datCho.getMaDatCho(),
+                datCho.getTongGiaBan(), null, PhuongThucThanhToan.VNPAY);
+    }
+
+    // Giữ nguyên giá và ghế khi một đường dẫn VNPay thật vẫn còn hiệu lực.
+    void kiemTraKhongCoGiaoDichDangCho(Long datChoId) {
+        if (!thanhToanRepository.findActiveVnPayPayments(datChoId,
+                LocalDateTime.now().minusMinutes(PAYMENT_VALID_MINUTES)).isEmpty()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "PAYMENT_IN_PROGRESS",
+                    "Đơn đang chờ kết quả VNPay. Vui lòng thử lại sau khi giao dịch hoàn tất hoặc hết hạn.");
+        }
     }
 
     @Transactional
-    public PaymentCallbackResponse handleCallback(Map<String, String> queryParams) {
-        String receivedHash = queryParams.get("vnp_SecureHash");
-        if (receivedHash == null || receivedHash.isBlank()) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "MISSING_CHECKSUM", "Thiếu chữ ký bảo mật vnp_SecureHash");
-        }
-
-        Map<String, String> fields = new HashMap<>(queryParams);
-        fields.remove("vnp_SecureHash");
-        fields.remove("vnp_SecureHashType");
-
-        List<String> fieldNames = new ArrayList<>(fields.keySet());
-        Collections.sort(fieldNames);
-
-        StringBuilder hashData = new StringBuilder();
-        for (String fieldName : fieldNames) {
-            String fieldValue = fields.get(fieldName);
-            if (fieldValue != null && !fieldValue.isBlank()) {
-                String encodedVal = URLEncoder.encode(fieldValue, StandardCharsets.US_ASCII);
-                hashData.append(fieldName).append('=').append(encodedVal).append('&');
+    public PaymentCallbackResponse handleCallback(Map<String, String> params) {
+        String reference = params.getOrDefault("vnp_TxnRef", "");
+        if (reference.startsWith(SIMULATION_PREFIX)) {
+            if (!paymentProperties.getVnpay().isSimulationEnabled()
+                    || !signatureMatches(simulationToken(requireSecret(), reference), params.get("vnp_SimToken"))) {
+                throw invalidSignature();
             }
-        }
-        if (hashData.length() > 0) {
-            hashData.setLength(hashData.length() - 1);
-        }
-
-        String expectedHash = hmacSHA512(paymentProperties.getVnpay().getHashSecret(), hashData.toString());
-        if (!expectedHash.equalsIgnoreCase(receivedHash)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_CHECKSUM", "Chữ ký bảo mật VNPay không hợp lệ");
-        }
-
-        String maGiaoDich = queryParams.get("vnp_TxnRef");
-        ThanhToan thanhToan = thanhToanRepository.findByMaGiaoDich(maGiaoDich)
-                .orElseThrow(() -> new ResourceNotFoundException("PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán " + maGiaoDich));
-
-        DatCho datCho = thanhToan.getDatCho();
-        String responseCode = queryParams.get("vnp_ResponseCode");
-        String transactionNo = queryParams.get("vnp_TransactionNo");
-
-        // Idempotency: nếu đã cập nhật thành công rồi thì trả về kết quả
-        if (thanhToan.getTrangThai() == TrangThaiThanhToan.THANH_CONG) {
-            return new PaymentCallbackResponse(
-                    thanhToan.getMaGiaoDich(),
-                    datCho.getMaDatCho(),
-                    thanhToan.getSoTien(),
-                    PhuongThucThanhToan.VNPAY,
-                    TrangThaiThanhToan.THANH_CONG,
-                    thanhToan.getMaGiaoDichDoiTac(),
-                    "Giao dịch đã được ghi nhận thành công trước đó",
-                    thanhToan.getThoiGianThanhToan()
-            );
-        }
-
-        if ("00".equals(responseCode)) {
-            String vnpAmountStr = queryParams.get("vnp_Amount");
-            if (vnpAmountStr != null && !vnpAmountStr.isBlank()) {
-                long expectedAmount = thanhToan.getSoTien().multiply(BigDecimal.valueOf(100)).longValue();
-                try {
-                    long receivedAmount = Long.parseLong(vnpAmountStr);
-                    if (receivedAmount != expectedAmount) {
-                        throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT",
-                                "Số tiền callback VNPay không khớp với giao dịch gốc");
-                    }
-                } catch (NumberFormatException ex) {
-                    throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT", "Định dạng vnp_Amount không hợp lệ");
-                }
+            ThanhToan payment = lockPayment(reference);
+            if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY) {
+                recordResult(payment, true, "SIM-" + reference, "Thanh toán VNPay mô phỏng thành công");
             }
-            if (datCho.getTrangThai() == TrangThaiDatCho.DA_HUY) {
-                throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_CANCELLED",
-                        "Đơn đặt chỗ đã bị hủy trước khi hoàn tất thanh toán");
-            }
-
-            thanhToan.setTrangThai(TrangThaiThanhToan.THANH_CONG);
-            thanhToan.setMaGiaoDichDoiTac(transactionNo);
-            thanhToan.setGhiChu("VNPay giao dịch thành công. Mã GD VNPay: " + transactionNo);
-            thanhToan.setThoiGianThanhToan(LocalDateTime.now());
-
-            datCho.setTrangThai(TrangThaiDatCho.DA_THANH_TOAN);
-            datChoRepository.save(datCho);
-            thanhToanRepository.save(thanhToan);
-
-            List<VeMayBay> tickets = veMayBayRepository.findByDatChoId(datCho.getId());
-            if (!tickets.isEmpty()) {
-                tickets.forEach(t -> t.setTrangThai(TrangThaiVe.DA_THANH_TOAN));
-                veMayBayRepository.saveAll(tickets);
-            }
-
-            return new PaymentCallbackResponse(
-                    thanhToan.getMaGiaoDich(),
-                    datCho.getMaDatCho(),
-                    thanhToan.getSoTien(),
-                    PhuongThucThanhToan.VNPAY,
-                    TrangThaiThanhToan.THANH_CONG,
-                    transactionNo,
-                    "Thanh toán qua VNPay thành công",
-                    thanhToan.getThoiGianThanhToan()
-            );
-        } else {
-            thanhToan.setTrangThai(TrangThaiThanhToan.THAT_BAI);
-            thanhToan.setMaGiaoDichDoiTac(transactionNo);
-            thanhToan.setGhiChu("VNPay thất bại với mã lỗi: " + responseCode);
-            thanhToan.setThoiGianThanhToan(LocalDateTime.now());
-            thanhToanRepository.save(thanhToan);
-
-            return new PaymentCallbackResponse(
-                    thanhToan.getMaGiaoDich(),
-                    datCho.getMaDatCho(),
-                    thanhToan.getSoTien(),
-                    PhuongThucThanhToan.VNPAY,
-                    TrangThaiThanhToan.THAT_BAI,
-                    transactionNo,
-                    "Giao dịch VNPay không thành công (mã lỗi: " + responseCode + ")",
-                    thanhToan.getThoiGianThanhToan()
-            );
+            return toResponse(payment);
         }
+
+        verifyGatewaySignature(params);
+        ThanhToan payment = thanhToanRepository.findByMaGiaoDich(reference)
+                .filter(t -> t.getPhuongThuc() == PhuongThucThanhToan.VNPAY)
+                .orElseThrow(VnPayService::paymentNotFound);
+        verifyAmount(payment, params.get("vnp_Amount"));
+        return toResponse(payment);
+    }
+
+    @Transactional
+    public void handleIpn(Map<String, String> params) {
+        verifyGatewaySignature(params);
+        String reference = params.getOrDefault("vnp_TxnRef", "");
+        if (reference.startsWith(SIMULATION_PREFIX)) {
+            throw invalidSignature();
+        }
+        ThanhToan payment = lockPayment(reference);
+        verifyAmount(payment, params.get("vnp_Amount"));
+        if (payment.getTrangThai() != TrangThaiThanhToan.CHO_XU_LY) {
+            throw new BusinessException(HttpStatus.CONFLICT, "PAYMENT_ALREADY_RECORDED",
+                    "Kết quả giao dịch đã được ghi nhận.");
+        }
+
+        String responseCode = params.get("vnp_ResponseCode");
+        String transactionStatus = params.get("vnp_TransactionStatus");
+        if (!StringUtils.hasText(responseCode) || !StringUtils.hasText(transactionStatus)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "MISSING_PAYMENT_STATUS", "Thiếu trạng thái giao dịch VNPay.");
+        }
+
+        boolean paid = "00".equals(responseCode) && "00".equals(transactionStatus);
+        String message = paid ? "Thanh toán qua VNPay thành công"
+                : "Thanh toán VNPay không thành công (mã " + responseCode + ", trạng thái " + transactionStatus + ")";
+        recordResult(payment, paid, params.get("vnp_TransactionNo"), message);
+    }
+
+    private ThanhToan lockPayment(String reference) {
+        var ids = thanhToanRepository.findReferenceByMaGiaoDich(reference).orElseThrow(VnPayService::paymentNotFound);
+        datChoRepository.findForUpdate(ids.getDatChoId()).orElseThrow(VnPayService::paymentNotFound);
+        return thanhToanRepository.findForUpdate(ids.getId())
+                .filter(t -> t.getPhuongThuc() == PhuongThucThanhToan.VNPAY)
+                .orElseThrow(VnPayService::paymentNotFound);
+    }
+
+    private void recordResult(ThanhToan payment, boolean paid, String partnerReference, String message) {
+        DatCho booking = payment.getDatCho();
+        if (paid) {
+            if (booking.getTrangThai() == TrangThaiDatCho.DA_HUY) {
+                throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_CANCELLED", "Đơn đặt chỗ đã bị hủy.");
+            }
+            if (booking.getTrangThai() == TrangThaiDatCho.DA_THANH_TOAN) {
+                throw new BusinessException(HttpStatus.CONFLICT, "ALREADY_PAID", "Đơn đã được thanh toán bằng giao dịch khác.");
+            }
+            if (payment.getSoTien().compareTo(booking.getTongGiaBan()) != 0) {
+                throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_AMOUNT_CHANGED", "Tổng tiền đơn đặt chỗ đã thay đổi.");
+            }
+            List<VeMayBay> tickets = veMayBayRepository.findAllForUpdate(booking.getId());
+            VeMayBayService.kiemTraTongTienSauHuy(booking, tickets);
+            booking.setTrangThai(TrangThaiDatCho.DA_THANH_TOAN);
+            tickets.stream()
+                    .filter(ticket -> ticket.getTrangThai() == TrangThaiVe.CHO_THANH_TOAN)
+                    .forEach(ticket -> ticket.setTrangThai(TrangThaiVe.DA_THANH_TOAN));
+        }
+
+        payment.setTrangThai(paid ? TrangThaiThanhToan.THANH_CONG : TrangThaiThanhToan.THAT_BAI);
+        payment.setMaGiaoDichDoiTac(partnerReference);
+        payment.setGhiChu(message);
+        payment.setThoiGianThanhToan(LocalDateTime.now());
+    }
+
+    private void verifyGatewaySignature(Map<String, String> params) {
+        Map<String, String> signedFields = new HashMap<>(params);
+        String signature = signedFields.remove("vnp_SecureHash");
+        signedFields.remove("vnp_SecureHashType");
+        if (!signatureMatches(hmacSHA512(requireSecret(), encodeParams(signedFields)), signature)
+                || !requireMerchant().equals(params.get("vnp_TmnCode"))) {
+            throw invalidSignature();
+        }
+    }
+
+    private static void verifyAmount(ThanhToan payment, String amount) {
+        try {
+            if (StringUtils.hasText(amount)
+                    && payment.getSoTien().movePointRight(2).compareTo(BigDecimal.valueOf(Long.parseLong(amount))) == 0) {
+                return;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT", "Số tiền VNPay không khớp với giao dịch gốc.");
+    }
+
+    private String requireSecret() {
+        String secret = paymentProperties.getVnpay().getHashSecret();
+        if (!StringUtils.hasText(secret)) {
+            throw gatewayNotConfigured();
+        }
+        return secret;
+    }
+
+    private String requireMerchant() {
+        String merchant = paymentProperties.getVnpay().getTmnCode();
+        if (!StringUtils.hasText(merchant) || "DTUTEAM6".equalsIgnoreCase(merchant)) {
+            throw gatewayNotConfigured();
+        }
+        return merchant;
+    }
+
+    private static BusinessException gatewayNotConfigured() {
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_GATEWAY_NOT_CONFIGURED",
+                "Cổng thanh toán VNPay chưa được cấu hình.");
+    }
+
+    private static ResourceNotFoundException paymentNotFound() {
+        return new ResourceNotFoundException("PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch VNPay.");
+    }
+
+    private static BusinessException invalidSignature() {
+        return new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_CHECKSUM", "Không xác thực được kết quả VNPay.");
+    }
+
+    private static PaymentCallbackResponse toResponse(ThanhToan payment) {
+        String message = switch (payment.getTrangThai()) {
+            case CHO_XU_LY -> "VNPay đang xác nhận giao dịch. Vui lòng kiểm tra lại sau.";
+            case THANH_CONG -> "Thanh toán qua VNPay thành công";
+            default -> "Giao dịch VNPay không thành công";
+        };
+        return new PaymentCallbackResponse(payment.getMaGiaoDich(), payment.getDatCho().getMaDatCho(),
+                payment.getSoTien(), PhuongThucThanhToan.VNPAY, payment.getTrangThai(),
+                payment.getMaGiaoDichDoiTac(), message, payment.getThoiGianThanhToan());
+    }
+
+    private static String encodeParams(Map<String, String> params) {
+        return params.entrySet().stream()
+                .filter(entry -> StringUtils.hasText(entry.getValue()))
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> entry.getKey() + "=" + URLEncoder.encode(entry.getValue(), StandardCharsets.US_ASCII))
+                .collect(Collectors.joining("&"));
+    }
+
+    private static String simulationToken(String key, String reference) {
+        return hmacSHA512(key, "vn-pay-simulation:" + reference);
+    }
+
+    private static boolean signatureMatches(String expected, String actual) {
+        return actual != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),
+                actual.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII));
     }
 
     public static String hmacSHA512(String key, String data) {
         try {
-            Mac hmac512 = Mac.getInstance("HmacSHA512");
-            SecretKeySpec secretKey = new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA512");
-            hmac512.init(secretKey);
-            byte[] result = hmac512.doFinal(data.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(2 * result.length);
-            for (byte b : result) {
-                sb.append(String.format("%02x", b & 0xff));
-            }
-            return sb.toString();
-        } catch (Exception ex) {
+            Mac mac = Mac.getInstance("HmacSHA512");
+            mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
+            return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException ex) {
             throw new IllegalStateException("Lỗi khi tính toán HMAC-SHA512", ex);
         }
     }

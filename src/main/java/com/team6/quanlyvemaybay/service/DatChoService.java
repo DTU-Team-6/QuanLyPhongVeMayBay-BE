@@ -45,15 +45,18 @@ public class DatChoService {
     private final DatChoRepository datChoRepo;
     private final HanhKhachRepository hanhKhachRepo;
     private final VeMayBayRepository veMayBayRepo;
+    private final XoaVeService xoaVeService;
 
     public DatChoService(HangVeChuyenBayRepository hangVeRepo,
                          DatChoRepository datChoRepo,
                          HanhKhachRepository hanhKhachRepo,
-                         VeMayBayRepository veMayBayRepo) {
+                         VeMayBayRepository veMayBayRepo,
+                         XoaVeService xoaVeService) {
         this.hangVeRepo = hangVeRepo;
         this.datChoRepo = datChoRepo;
         this.hanhKhachRepo = hanhKhachRepo;
         this.veMayBayRepo = veMayBayRepo;
+        this.xoaVeService = xoaVeService;
     }
 
     @Transactional
@@ -227,7 +230,7 @@ public class DatChoService {
 
     @Transactional
     public BookingResponse cancel(Long datChoId) {
-        DatCho dc = datChoRepo.findById(datChoId)
+        DatCho dc = datChoRepo.findForUpdate(datChoId)
                 .orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Không tìm thấy mã đặt chỗ"));
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -254,24 +257,8 @@ public class DatChoService {
                     "Chỉ có thể hủy đơn đặt chỗ đang ở trạng thái chờ thanh toán");
         }
 
+        xoaVeService.huyVeTrongDon(datChoId);
         dc.setTrangThai(TrangThaiDatCho.DA_HUY);
-        datChoRepo.save(dc);
-
-        List<VeMayBay> tickets = veMayBayRepo.findByDatChoId(dc.getId());
-        Long hangVeIdToRelease = null;
-        for (VeMayBay ve : tickets) {
-            ve.setTrangThai(TrangThaiVe.DA_HUY);
-            if (hangVeIdToRelease == null && ve.getHangVe() != null) {
-                hangVeIdToRelease = ve.getHangVe().getId();
-            }
-        }
-        if (!tickets.isEmpty()) {
-            veMayBayRepo.saveAll(tickets);
-        }
-        int seatsToRelease = dc.getSoNguoiLon() + dc.getSoTreEm();
-        if (hangVeIdToRelease != null && seatsToRelease > 0) {
-            hangVeRepo.releaseSeats(hangVeIdToRelease, seatsToRelease);
-        }
 
         return new BookingResponse(
                 dc.getId(),

@@ -73,6 +73,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/logout", "/api/v1/auth/refresh").permitAll()
                         .requestMatchers("/oauth2/authorization/**", "/login/oauth2/code/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/thanh-toan/vnpay/ipn").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/v1/tin-tuc/quan-ly", "/api/v1/tin-tuc/quan-ly/**")
                         .hasAnyRole("ADMIN", "NHAN_VIEN")
