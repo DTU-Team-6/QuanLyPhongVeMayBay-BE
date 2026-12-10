@@ -93,3 +93,9 @@
 - Một giao dịch database giữ ghế và tạo hai mã đặt chỗ. Chiều về đảo chiều và khởi hành sau thời điểm chiều đi hạ cánh. Hai mã dùng cùng hạn giữ chỗ, thanh toán theo từng mã.
 - Trả `hetHanGiuCho` theo ISO 8601 khi đặt chỗ và khi truy vấn đơn chờ thanh toán.
 - Đã kiểm tra qua Spring transaction proxy việc rollback khi chiều thứ hai hết ghế, thứ tự giữ ghế và dạng JSON của hạn giữ chỗ.
+
+### Đóng ca đối soát thanh toán
+
+- Quản trị viên ghi nhận kết quả đã xác minh trên cổng. Ca giữ mã xác nhận, người thực hiện, thời điểm và lý do cũ. Trạng thái giao dịch sau khi đóng ca giải phóng khóa của giao dịch đó.
+- Khoản thu VNPay được xác nhận sau khi ca từng đóng phải qua đối soát. Phản hồi mâu thuẫn đến sau giữ nguyên lịch sử đóng ca.
+- Kiểm thử đạt các ca kiểm tra quyền, ghi nhận hoàn tiền, ngăn đóng khi vé cần xử lý trước và bảo toàn lịch sử đối soát.

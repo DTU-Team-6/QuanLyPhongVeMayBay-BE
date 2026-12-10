@@ -221,6 +221,22 @@ class VnPayServiceTest {
     }
 
     @Test
+    void phanHoiMauThuanKhongXoaLichSuCaDaMoLai() {
+        DatCho booking = booking();
+        ThanhToan payment = new ThanhToan(REFERENCE, booking, PhuongThucThanhToan.VNPAY,
+                booking.getTongGiaBan(), TrangThaiThanhToan.THAT_BAI);
+        payment.setGhiChu("DA_DOI_SOAT: KHONG_THU_TIEN REVIEW-01\nCa đối soát đã được xác nhận.");
+        stubPaymentLock(booking, payment);
+
+        service.reconcile(REFERENCE, new VnPayQueryClient.Result(VnPayQueryClient.Outcome.REVIEW, null, "10001", "04"));
+        service.reconcile(REFERENCE, new VnPayQueryClient.Result(VnPayQueryClient.Outcome.FAILED, null, "10001", null));
+
+        assertThat(DoiSoatThanhToanService.canDoiSoat(payment)).isTrue();
+        assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
+        assertThat(payment.getGhiChu()).contains("REVIEW-01");
+    }
+
+    @Test
     void trangQuayVeChiDocConIpnGhiNhanGiaoDichVaGiuVeDaHuy() {
         DatCho booking = booking();
         ThanhToan payment = new ThanhToan(REFERENCE, booking, PhuongThucThanhToan.VNPAY,

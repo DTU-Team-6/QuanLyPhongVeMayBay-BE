@@ -58,6 +58,15 @@ public interface ThanhToanRepository extends JpaRepository<ThanhToan, Long>, Jpa
     @Query("select t from ThanhToan t where t.datCho.id = :datChoId and " + BLOCKING_PAYMENT + " order by t.id")
     List<ThanhToan> findBlockingPayments(@Param("datChoId") Long datChoId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select t from ThanhToan t
+            where t.datCho.id = :datChoId and t.id <> :paymentId
+              and t.trangThai = com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan.THANH_CONG
+              and (t.ghiChu is null or t.ghiChu not like 'CAN_DOI_SOAT:%')
+            """)
+    List<ThanhToan> findOtherSettledPayments(@Param("datChoId") Long datChoId, @Param("paymentId") Long paymentId);
+
     interface PendingPayment {
         Long getId();
         Long getDatChoId();

@@ -242,6 +242,10 @@ public class VnPayService {
             return;
         }
 
+        if (DoiSoatThanhToanService.canDoiSoat(payment) && DoiSoatThanhToanService.daTungDongCa(payment)) {
+            return;
+        }
+
         payment.setTrangThai(TrangThaiThanhToan.THAT_BAI);
         payment.setMaGiaoDichDoiTac(partnerReference);
         payment.setGhiChu(message);

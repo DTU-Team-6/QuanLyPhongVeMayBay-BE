@@ -2,6 +2,7 @@ package com.team6.quanlyvemaybay.controller;
 
 import com.team6.quanlyvemaybay.dto.common.ApiResponse;
 import com.team6.quanlyvemaybay.dto.common.PageResponse;
+import com.team6.quanlyvemaybay.dto.payment.CloseReconciliationRequest;
 import com.team6.quanlyvemaybay.dto.payment.CreatePaymentUrlRequest;
 import com.team6.quanlyvemaybay.dto.payment.PaymentCallbackResponse;
 import com.team6.quanlyvemaybay.dto.payment.PaymentUrlResponse;
@@ -140,6 +141,14 @@ public class ThanhToanController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(doiSoatService.danhSachCanDoiSoat(page, size), "Lấy danh sách giao dịch cần đối soát");
+    }
+
+    @Operation(summary = "Ghi nhận kết quả đã được xác nhận trên cổng và đóng ca đối soát")
+    @PostMapping("/can-doi-soat/{maGiaoDich}/dong")
+    public ApiResponse<PaymentCallbackResponse> closeReconciliation(
+            @PathVariable String maGiaoDich, @Valid @RequestBody CloseReconciliationRequest request) {
+        PaymentCallbackResponse result = doiSoatService.dongCa(maGiaoDich, request);
+        return ApiResponse.ok(result, result.thongBao());
     }
 
     @Operation(summary = "Xem lịch sử giao dịch vé máy bay (hỗ trợ lọc ngày, trạng thái, phân trang)")

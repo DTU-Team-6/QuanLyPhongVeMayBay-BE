@@ -76,6 +76,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/thanh-toan/vnpay/ipn").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/thanh-toan/can-doi-soat")
                         .hasAnyRole("ADMIN", "NHAN_VIEN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/thanh-toan/can-doi-soat/**")
+                        .hasRole("ADMIN")
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/v1/tin-tuc/quan-ly", "/api/v1/tin-tuc/quan-ly/**")
                         .hasAnyRole("ADMIN", "NHAN_VIEN")

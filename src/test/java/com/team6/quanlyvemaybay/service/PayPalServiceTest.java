@@ -103,7 +103,7 @@ class PayPalServiceTest {
 
         assertThat(payment.getGhiChu()).startsWith(DoiSoatThanhToanService.PAYPAL_CAPTURE_PENDING);
         when(payments.findBlockingPayments(payment.getDatCho().getId())).thenReturn(List.of(payment));
-        assertThatThrownBy(() -> new DoiSoatThanhToanService(payments)
+        assertThatThrownBy(() -> new DoiSoatThanhToanService(payments, bookings)
                 .kiemTraKhongCoGiaoDichDangCho(payment.getDatCho().getId()))
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getCode()).isEqualTo("PAYMENT_IN_PROGRESS"));
