@@ -68,10 +68,14 @@ public class DoiSoatThanhToanService {
     }
 
     static PaymentCallbackResponse toResponse(ThanhToan payment, String description) {
-        boolean needsReview = payment.getGhiChu() != null && payment.getGhiChu().startsWith(CAN_DOI_SOAT);
+        boolean needsReview = canDoiSoat(payment);
         return response(payment, needsReview
                 ? "Cổng thanh toán đã thu tiền. Phòng vé đang đối soát giao dịch này."
                 : description, needsReview);
+    }
+
+    static boolean canDoiSoat(ThanhToan payment) {
+        return payment.getGhiChu() != null && payment.getGhiChu().startsWith(CAN_DOI_SOAT);
     }
 
     @Transactional(readOnly = true)

@@ -19,6 +19,7 @@ import com.team6.quanlyvemaybay.exception.ResourceNotFoundException;
 import com.team6.quanlyvemaybay.repository.DatChoRepository;
 import com.team6.quanlyvemaybay.repository.HangVeChuyenBayRepository;
 import com.team6.quanlyvemaybay.repository.HanhKhachRepository;
+import com.team6.quanlyvemaybay.repository.NhanVienRepository;
 import com.team6.quanlyvemaybay.repository.VeMayBayRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -29,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,21 +46,29 @@ public class DatChoService {
     private final HanhKhachRepository hanhKhachRepo;
     private final VeMayBayRepository veMayBayRepo;
     private final XoaVeService xoaVeService;
+    private final NhanVienRepository nhanVienRepo;
+    private final GiuChoService giuChoService;
 
     public DatChoService(HangVeChuyenBayRepository hangVeRepo,
                          DatChoRepository datChoRepo,
                          HanhKhachRepository hanhKhachRepo,
                          VeMayBayRepository veMayBayRepo,
-                         XoaVeService xoaVeService) {
+                         XoaVeService xoaVeService,
+                         NhanVienRepository nhanVienRepo,
+                         GiuChoService giuChoService) {
         this.hangVeRepo = hangVeRepo;
         this.datChoRepo = datChoRepo;
         this.hanhKhachRepo = hanhKhachRepo;
         this.veMayBayRepo = veMayBayRepo;
         this.xoaVeService = xoaVeService;
+        this.nhanVienRepo = nhanVienRepo;
+        this.giuChoService = giuChoService;
     }
 
     @Transactional
     public BookingResponse create(BookingRequest req) {
+        DatCho dc = new DatCho();
+        ganChuDonVaNhanVien(dc);
         HangVeChuyenBay hv = hangVeRepo.findById(req.hangVeId())
                 .orElseThrow(() -> new ResourceNotFoundException("FARE_NOT_FOUND", "Không tìm thấy hạng vé"));
 
@@ -71,7 +79,7 @@ public class DatChoService {
                 && hv.getChuyenBay().getHangHangKhong().getTrangThai() != TrangThaiHang.HOAT_DONG) {
             throw new BusinessException(HttpStatus.CONFLICT, "HANG_NGUNG_HOAT_DONG", "Hãng hàng không hiện đang tạm ngừng khai thác");
         }
-        if (hv.getChuyenBay().getThoiGianKhoiHanh().isBefore(LocalDateTime.now())) {
+        if (!hv.getChuyenBay().getThoiGianKhoiHanh().isAfter(giuChoService.gioHienTai())) {
             throw new BusinessException(HttpStatus.CONFLICT, "CHUYEN_BAY_DA_KHOI_HANH", "Chuyến bay đã khởi hành");
         }
 
@@ -163,22 +171,14 @@ public class DatChoService {
                 ? hv.getGiaGoc().multiply(BigDecimal.valueOf(seatsToReserve))
                 : BigDecimal.ZERO;
 
-        DatCho dc = new DatCho();
         dc.setMaDatCho(UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase());
-        try {
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {
-                dc.setKhachHangId(Long.valueOf(jwt.getSubject()));
-            }
-        } catch (Exception ignored) {
-        }
         dc.setEmailNguoiDat(req.emailNguoiDat());
         dc.setSoDienThoaiNguoiDat(req.soDienThoaiNguoiDat());
         dc.setHoTenNguoiDat(req.hoTenNguoiDat());
         dc.setSoNguoiLon(req.soNguoiLon());
         dc.setSoTreEm(req.soTreEm());
         dc.setSoEmBe(effectiveSoEmBe);
-        dc.setNgayDat(LocalDateTime.now());
+        dc.setNgayDat(giuChoService.gioHienTai());
         dc.setTongGiaGoc(tongGiaGoc);
         dc.setTongGiaBan(tongGiaBan);
         dc.setTrangThai(TrangThaiDatCho.CHO_THANH_TOAN);
@@ -233,20 +233,7 @@ public class DatChoService {
         DatCho dc = datChoRepo.findForUpdate(datChoId)
                 .orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Không tìm thấy mã đặt chỗ"));
 
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {
-            String role = jwt.getClaimAsString("role");
-            if ("KHACH_HANG".equalsIgnoreCase(role)) {
-                Long currentUserId = Long.valueOf(jwt.getSubject());
-                String currentEmail = jwt.getClaimAsString("email");
-                boolean isOwner = (dc.getKhachHangId() != null && dc.getKhachHangId().equals(currentUserId))
-                        || (currentEmail != null && dc.getEmailNguoiDat() != null
-                        && dc.getEmailNguoiDat().equalsIgnoreCase(currentEmail));
-                if (!isOwner) {
-                    throw new BusinessException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Bạn không có quyền hủy đặt chỗ này");
-                }
-            }
-        }
+        kiemTraChuDon(dc);
 
         if (dc.getTrangThai() == TrangThaiDatCho.DA_HUY) {
             return new BookingResponse(dc.getId(), dc.getMaDatCho(), dc.getTongGiaBan(), dc.getTrangThai().name(),
@@ -257,8 +244,7 @@ public class DatChoService {
                     "Chỉ có thể hủy đơn đặt chỗ đang ở trạng thái chờ thanh toán");
         }
 
-        xoaVeService.huyVeTrongDon(datChoId);
-        dc.setTrangThai(TrangThaiDatCho.DA_HUY);
+        huyDonDangCho(dc);
 
         return new BookingResponse(
                 dc.getId(),
@@ -267,5 +253,73 @@ public class DatChoService {
                 dc.getTrangThai().name(),
                 dc.getSoNguoiLon() + dc.getSoTreEm() + dc.getSoEmBe()
         );
+    }
+
+    @Transactional
+    public void huyDonHetHan(Long id) {
+        DatCho dc = datChoRepo.findForUpdate(id).orElse(null);
+        if (dc == null || dc.getTrangThai() != TrangThaiDatCho.CHO_THANH_TOAN || !giuChoService.daHetHan(dc)) {
+            return;
+        }
+        try {
+            huyDonDangCho(dc);
+        } catch (BusinessException exception) {
+            if (!"PAYMENT_IN_PROGRESS".equals(exception.getCode())) {
+                throw exception;
+            }
+        }
+    }
+
+    private void huyDonDangCho(DatCho dc) {
+        xoaVeService.huyVeTrongDon(dc.getId());
+        dc.setTrangThai(TrangThaiDatCho.DA_HUY);
+    }
+
+    private void ganChuDonVaNhanVien(DatCho dc) {
+        Jwt jwt = jwtHienTai();
+        Long id = maTaiKhoan(jwt);
+        String role = jwt.getClaimAsString("role");
+        if ("KHACH_HANG".equals(role)) {
+            dc.setKhachHangId(id);
+        } else if ("NHAN_VIEN".equals(role)) {
+            dc.setNhanVien(nhanVienRepo.findById(id).orElseThrow(() ->
+                    new BusinessException(HttpStatus.FORBIDDEN, "STAFF_PROFILE_REQUIRED",
+                            "Tài khoản chưa có hồ sơ nhân viên để lập đơn đặt chỗ.")));
+        } else if ("ADMIN".equals(role)) {
+            nhanVienRepo.findById(id).ifPresent(dc::setNhanVien);
+        } else {
+            throw khongCoQuyen();
+        }
+    }
+
+    static void kiemTraChuDon(DatCho dc) {
+        Jwt jwt = jwtHienTai();
+        String role = jwt.getClaimAsString("role");
+        if ("ADMIN".equals(role) || "NHAN_VIEN".equals(role)) {
+            return;
+        }
+        if (!"KHACH_HANG".equals(role) || !maTaiKhoan(jwt).equals(dc.getKhachHangId())) {
+            throw khongCoQuyen();
+        }
+    }
+
+    static Long maTaiKhoan(Jwt jwt) {
+        try {
+            return Long.valueOf(jwt.getSubject());
+        } catch (NumberFormatException exception) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_ACCOUNT", "Phiên đăng nhập không hợp lệ.");
+        }
+    }
+
+    private static Jwt jwtHienTai() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof Jwt jwt) {
+            return jwt;
+        }
+        throw new BusinessException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Vui lòng đăng nhập để quản lý đơn đặt chỗ.");
+    }
+
+    private static BusinessException khongCoQuyen() {
+        return new BusinessException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Bạn không có quyền thao tác trên đơn đặt chỗ này.");
     }
 }

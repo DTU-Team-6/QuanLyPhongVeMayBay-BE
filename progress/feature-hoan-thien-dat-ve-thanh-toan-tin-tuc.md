@@ -73,3 +73,10 @@
 - PayPal lưu yêu cầu capture trước khi gọi cổng. Giao dịch đang xử lý được kiểm tra lại định kỳ và giữ đơn chờ đến khi có kết quả.
 - Khoản tiền thu trùng, đến muộn hoặc lệch tổng đơn được lưu để nhân viên đối soát tại `/api/v1/thanh-toan/can-doi-soat`.
 - `gradlew.bat build` đạt 210/210 test. Đã kiểm tra luồng PayPal với máy chủ mô phỏng và xác thực phản hồi QueryDr bằng dữ liệu mô phỏng. Chưa chạy trên cổng VNPay/PayPal.
+
+### Quyền quản lý đơn và thời hạn giữ ghế
+
+- Khách hàng xem lịch sử, hủy và khởi tạo thanh toán theo ID chủ đơn. Nhân viên lập đơn tại quầy bằng hồ sơ nhân viên, khách vãng lai giữ thông tin liên hệ trong đơn.
+- Đơn bỏ dở hết hạn sau 30 phút mặc định. Tác vụ định kỳ dùng luồng hủy hiện có để trả ghế. Đơn có giao dịch chưa rõ kết quả vẫn chờ cổng đối soát.
+- PayPal trả trạng thái chưa duyệt và chưa có capture sẽ bỏ khóa để khách hủy hoặc bắt đầu giao dịch mới. Lịch sử đơn đã thanh toán lấy giao dịch thành công đã ghi vào đơn.
+- `gradlew.bat build` đạt 222/222 test. Đã kiểm tra giữ chỗ, quyền theo ID, đơn tại quầy, PayPal chưa duyệt và lịch sử thanh toán. Các tác vụ tự động bị tắt trong kiểm thử để tránh cập nhật dữ liệu dev.

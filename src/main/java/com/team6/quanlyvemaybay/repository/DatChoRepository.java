@@ -8,6 +8,7 @@ import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.repository.projection.StaffAggregationRow;
 import com.team6.quanlyvemaybay.repository.projection.TimeAggregationRow;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -27,6 +28,15 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
     Optional<DatCho> findForUpdate(@Param("id") Long id);
 
     @Query("""
+            select dc.id from DatCho dc
+            where dc.id > :afterId and dc.ngayDat <= :cutoff
+              and dc.trangThai = com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho.CHO_THANH_TOAN
+              and not exists (select t.id from ThanhToan t where t.datCho = dc and
+            """ + ThanhToanRepository.PENDING_EXTERNAL_PAYMENT + ") order by dc.id")
+    List<Long> findExpiredHoldIds(@Param("afterId") long afterId, @Param("cutoff") LocalDateTime cutoff,
+                                  Pageable pageable);
+
+    @Query("""
             SELECT dc FROM DatCho dc
             WHERE (:tuNgay IS NULL OR dc.ngayDat >= :tuNgay)
               AND (:denNgay IS NULL OR dc.ngayDat < :denNgay)
@@ -42,7 +52,7 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
 
     @Query("""
             SELECT dc FROM DatCho dc
-            WHERE ((:khachHangId IS NOT NULL AND dc.khachHangId = :khachHangId) OR (:email IS NOT NULL AND dc.emailNguoiDat = :email))
+            WHERE dc.khachHangId = :khachHangId
               AND (:tuNgay IS NULL OR dc.ngayDat >= :tuNgay)
               AND (:denNgay IS NULL OR dc.ngayDat < :denNgay)
               AND (:trangThai IS NULL OR dc.trangThai = :trangThai)
@@ -50,7 +60,6 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
             """)
     org.springframework.data.domain.Page<DatCho> findHistoryByCustomer(
             @Param("khachHangId") Long khachHangId,
-            @Param("email") String email,
             @Param("tuNgay") LocalDateTime tuNgay,
             @Param("denNgay") LocalDateTime denNgay,
             @Param("trangThai") TrangThaiDatCho trangThai,

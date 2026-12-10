@@ -46,15 +46,17 @@ public class VnPayService {
     private final ThanhToanRepository thanhToanRepository;
     private final DatChoRepository datChoRepository;
     private final VeMayBayRepository veMayBayRepository;
+    private final GiuChoService giuChoService;
 
     public VnPayService(PaymentProperties paymentProperties,
                         ThanhToanRepository thanhToanRepository,
                         DatChoRepository datChoRepository,
-                        VeMayBayRepository veMayBayRepository) {
+                        VeMayBayRepository veMayBayRepository, GiuChoService giuChoService) {
         this.paymentProperties = paymentProperties;
         this.thanhToanRepository = thanhToanRepository;
         this.datChoRepository = datChoRepository;
         this.veMayBayRepository = veMayBayRepository;
+        this.giuChoService = giuChoService;
     }
 
     @Transactional
@@ -135,6 +137,12 @@ public class VnPayService {
             }
             ThanhToan payment = lockPayment(reference);
             if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY) {
+                DatCho booking = payment.getDatCho();
+                if (booking.getTrangThai() != TrangThaiDatCho.CHO_THANH_TOAN) {
+                    throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_NOT_PAYABLE",
+                            "Đơn đặt chỗ không còn chờ thanh toán.");
+                }
+                giuChoService.kiemTraConHan(booking);
                 recordResult(payment, true, "SIM-" + reference, "Thanh toán VNPay mô phỏng thành công");
             }
             return toResponse(payment);

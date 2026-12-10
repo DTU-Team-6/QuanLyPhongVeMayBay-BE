@@ -5,6 +5,7 @@ import com.team6.quanlyvemaybay.dto.payment.PaymentCallbackResponse;
 import com.team6.quanlyvemaybay.dto.payment.PaymentUrlResponse;
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.ThanhToan;
+import com.team6.quanlyvemaybay.entity.VeMayBay;
 import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan;
@@ -53,16 +54,18 @@ public class PayPalService {
     private final ThanhToanRepository thanhToanRepository;
     private final DatChoRepository datChoRepository;
     private final VeMayBayRepository veMayBayRepository;
+    private final GiuChoService giuChoService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public PayPalService(PaymentProperties paymentProperties,
                          ThanhToanRepository thanhToanRepository,
                          DatChoRepository datChoRepository,
-                         VeMayBayRepository veMayBayRepository) {
+                         VeMayBayRepository veMayBayRepository, GiuChoService giuChoService) {
         this.paymentProperties = paymentProperties;
         this.thanhToanRepository = thanhToanRepository;
         this.datChoRepository = datChoRepository;
         this.veMayBayRepository = veMayBayRepository;
+        this.giuChoService = giuChoService;
     }
 
     @Transactional
@@ -149,7 +152,7 @@ public class PayPalService {
     @Transactional
     public void prepareCapture(String orderId) {
         ThanhToan payment = lockPayment(orderId);
-        ThanhToanService.kiemTraChuDon(payment.getDatCho());
+        DatChoService.kiemTraChuDon(payment.getDatCho());
         if (payment.getTrangThai() != TrangThaiThanhToan.CHO_XU_LY
                 || DoiSoatThanhToanService.choXacNhanPayPal(payment)
                 || isSimulatedOrderId(isBlank(payment.getMaGiaoDichDoiTac()) ? orderId : payment.getMaGiaoDichDoiTac())) {
@@ -242,6 +245,16 @@ public class PayPalService {
                 String captureStatus = capture.path("status").asString("");
                 captureId = capture.path("id").asString(paypalOrderId);
 
+                if (capture.isMissingNode() && switch (orderStatus) {
+                    case "CREATED", "SAVED", "PAYER_ACTION_REQUIRED" -> true;
+                    default -> false;
+                }) {
+                    thanhToan.setTrangThai(TrangThaiThanhToan.THAT_BAI);
+                    thanhToan.setGhiChu("PayPal xác nhận đơn chưa được người mua phê duyệt");
+                    thanhToan.setThoiGianThanhToan(LocalDateTime.now());
+                    return DoiSoatThanhToanService.toResponse(thanhToan,
+                            "Bạn chưa phê duyệt thanh toán trên PayPal. Vui lòng tạo giao dịch mới nếu muốn tiếp tục.");
+                }
                 if ("PENDING".equalsIgnoreCase(captureStatus)
                         || (captureStatus.isBlank() && !"VOIDED".equalsIgnoreCase(orderStatus))) {
                     return pendingResponse(thanhToan);
@@ -304,7 +317,12 @@ public class PayPalService {
                 .anyMatch(other -> !other.getMaGiaoDich().equals(payment.getMaGiaoDich()))) {
             throw DoiSoatThanhToanService.paymentInProgress();
         }
-        VeMayBayService.kiemTraTongTienSauHuy(booking, veMayBayRepository.findAllForUpdate(booking.getId()));
+        if (!DoiSoatThanhToanService.choXacNhanPayPal(payment)) {
+            giuChoService.kiemTraConHan(booking);
+        }
+        List<VeMayBay> tickets = veMayBayRepository.findAllForUpdate(booking.getId());
+        giuChoService.kiemTraChuyenBayConMo(tickets);
+        VeMayBayService.kiemTraTongTienSauHuy(booking, tickets);
     }
 
     private static PaymentCallbackResponse pendingResponse(ThanhToan payment) {

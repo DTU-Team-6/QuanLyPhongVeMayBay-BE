@@ -74,6 +74,8 @@ app:
         url: "/dieu-khoan-su-dung"
       - title: "Chính sách bảo mật"
         url: "/chinh-sach-bao-mat"
+  booking:
+    hold-minutes: ${BOOKING_HOLD_MINUTES:30}
   payment:
     vnpay:
       tmn-code: ${VNPAY_TMN_CODE:}

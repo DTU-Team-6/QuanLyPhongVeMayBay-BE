@@ -35,6 +35,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -51,13 +52,14 @@ class VnPayServiceTest {
     @Mock private ThanhToanRepository payments;
     @Mock private DatChoRepository bookings;
     @Mock private VeMayBayRepository tickets;
+    @Mock private GiuChoService giuChoService;
     private VnPayService service;
 
     @BeforeEach
     void setUp() {
         properties.getVnpay().setHashSecret(TEST_SECRET);
         properties.getVnpay().setTmnCode(MERCHANT);
-        service = new VnPayService(properties, payments, bookings, tickets);
+        service = new VnPayService(properties, payments, bookings, tickets, giuChoService);
     }
 
     @Test
@@ -83,6 +85,29 @@ class VnPayServiceTest {
 
         assertThatThrownBy(() -> service.handleCallback(query)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(bookings, tickets);
+    }
+
+    @Test
+    void moPhongKhongThanhToanChoDonHetHan() {
+        properties.getVnpay().setSimulationEnabled(true);
+        DatCho booking = booking();
+        PaymentUrlResponse checkout = service.createPaymentUrl(booking, null, null, "http://localhost/result");
+        String reference = checkout.maGiaoDich();
+        ThanhToan payment = new ThanhToan(reference, booking, PhuongThucThanhToan.VNPAY,
+                booking.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
+        stubPaymentLock(booking, payment);
+        doThrow(new BusinessException(org.springframework.http.HttpStatus.CONFLICT, "BOOKING_EXPIRED", "Đơn đã hết hạn"))
+                .when(giuChoService).kiemTraConHan(booking);
+        Map<String, String> query = new HashMap<>();
+        for (String item : URI.create(checkout.paymentUrl()).getRawQuery().split("&")) {
+            String[] pair = item.split("=", 2);
+            query.put(pair[0], pair[1]);
+        }
+
+        assertThatThrownBy(() -> service.handleCallback(query)).isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.getCode()).isEqualTo("BOOKING_EXPIRED"));
+        assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
+        verifyNoInteractions(tickets);
     }
 
     @Test
@@ -215,7 +240,7 @@ class VnPayServiceTest {
         PaymentReference reference = mock(PaymentReference.class);
         when(reference.getId()).thenReturn(2L);
         when(reference.getDatChoId()).thenReturn(booking.getId());
-        when(payments.findReferenceByMaGiaoDich(REFERENCE)).thenReturn(Optional.of(reference));
+        when(payments.findReferenceByMaGiaoDich(payment.getMaGiaoDich())).thenReturn(Optional.of(reference));
         when(bookings.findForUpdate(booking.getId())).thenReturn(Optional.of(booking));
         when(payments.findForUpdate(2L)).thenReturn(Optional.of(payment));
     }

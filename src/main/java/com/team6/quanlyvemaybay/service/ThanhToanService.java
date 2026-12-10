@@ -10,6 +10,7 @@ import com.team6.quanlyvemaybay.entity.VeMayBay;
 import com.team6.quanlyvemaybay.entity.enums.LoaiChuyenBay;
 import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
+import com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan;
 import com.team6.quanlyvemaybay.exception.BusinessException;
 import com.team6.quanlyvemaybay.exception.ResourceNotFoundException;
 import com.team6.quanlyvemaybay.repository.DatChoRepository;
@@ -19,6 +20,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,28 +41,33 @@ public class ThanhToanService {
     private final VeMayBayRepository veMayBayRepository;
     private final VnPayService vnPayService;
     private final PayPalService payPalService;
+    private final GiuChoService giuChoService;
 
     public ThanhToanService(DatChoRepository datChoRepository,
                             ThanhToanRepository thanhToanRepository,
                             VeMayBayRepository veMayBayRepository,
                             VnPayService vnPayService,
-                            PayPalService payPalService) {
+                            PayPalService payPalService, GiuChoService giuChoService) {
         this.datChoRepository = datChoRepository;
         this.thanhToanRepository = thanhToanRepository;
         this.veMayBayRepository = veMayBayRepository;
         this.vnPayService = vnPayService;
         this.payPalService = payPalService;
+        this.giuChoService = giuChoService;
     }
 
     @Transactional
     public PaymentUrlResponse createPaymentUrl(CreatePaymentUrlRequest req, String clientIp) {
         DatCho datCho = datChoRepository.findForUpdate(req.datChoId())
                 .orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt chỗ với ID: " + req.datChoId()));
-        kiemTraChuDon(datCho);
+        DatChoService.kiemTraChuDon(datCho);
 
         PhuongThucThanhToan phuongThuc = req.phuongThuc() != null ? req.phuongThuc() : PhuongThucThanhToan.VNPAY;
         if (datCho.getTrangThai() == TrangThaiDatCho.CHO_THANH_TOAN) {
-            VeMayBayService.kiemTraTongTienSauHuy(datCho, veMayBayRepository.findAllForUpdate(datCho.getId()));
+            giuChoService.kiemTraConHan(datCho);
+            List<VeMayBay> tickets = veMayBayRepository.findAllForUpdate(datCho.getId());
+            giuChoService.kiemTraChuyenBayConMo(tickets);
+            VeMayBayService.kiemTraTongTienSauHuy(datCho, tickets);
         }
 
         return switch (phuongThuc) {
@@ -67,26 +76,6 @@ public class ThanhToanService {
             default -> throw new BusinessException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_PAYMENT_METHOD",
                     "Phương thức thanh toán '" + phuongThuc + "' chưa được hỗ trợ trực tuyến");
         };
-    }
-
-    static void kiemTraChuDon(DatCho datCho) {
-        org.springframework.security.core.Authentication auth =
-                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt) {
-            String role = jwt.getClaimAsString("role");
-            if ("KHACH_HANG".equalsIgnoreCase(role)) {
-                Long currentUserId = Long.valueOf(jwt.getSubject());
-                String currentEmail = jwt.getClaimAsString("email");
-                boolean isOwner = (datCho.getKhachHangId() != null && datCho.getKhachHangId().equals(currentUserId))
-                        || (currentEmail != null && datCho.getEmailNguoiDat() != null
-                        && datCho.getEmailNguoiDat().equalsIgnoreCase(currentEmail));
-                if (!isOwner) {
-                    throw new BusinessException(HttpStatus.FORBIDDEN, "ACCESS_DENIED",
-                            "Bạn không có quyền thanh toán đơn đặt chỗ này");
-                }
-            }
-        }
-
     }
 
     @Transactional(readOnly = true)
@@ -100,21 +89,16 @@ public class ThanhToanService {
 
         Pageable pageable = PageRequest.of(page, size);
 
-        org.springframework.security.core.Authentication auth =
-                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         boolean isStaffOrAdmin = auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_NHAN_VIEN"));
 
         Page<DatCho> bookingPage;
         if (isStaffOrAdmin) {
             bookingPage = datChoRepository.findHistory(start, end, trangThai, pageable);
-        } else if (auth != null && auth.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt) {
-            Long userId = null;
-            try {
-                userId = Long.valueOf(jwt.getSubject());
-            } catch (Exception ignored) {}
-            String email = jwt.getClaimAsString("email");
-            bookingPage = datChoRepository.findHistoryByCustomer(userId, email, start, end, trangThai, pageable);
+        } else if (auth != null && auth.getPrincipal() instanceof Jwt jwt
+                && "KHACH_HANG".equals(jwt.getClaimAsString("role"))) {
+            bookingPage = datChoRepository.findHistoryByCustomer(DatChoService.maTaiKhoan(jwt), start, end, trangThai, pageable);
         } else {
             bookingPage = Page.empty(pageable);
         }
@@ -145,14 +129,11 @@ public class ThanhToanService {
         }
 
         List<ThanhToan> thanhToanList = thanhToanRepository.findByDatChoIdOrderByThoiGianThanhToanDesc(datCho.getId());
-        String phuongThucStr = null;
-        String maGiaoDichStr = null;
-
-        if (!thanhToanList.isEmpty()) {
-            ThanhToan tt = thanhToanList.get(0);
-            phuongThucStr = tt.getPhuongThuc().name();
-            maGiaoDichStr = tt.getMaGiaoDich();
-        }
+        ThanhToan payment = thanhToanList.stream()
+                .filter(t -> !DoiSoatThanhToanService.canDoiSoat(t))
+                .filter(t -> datCho.getTrangThai() != TrangThaiDatCho.DA_THANH_TOAN
+                        || t.getTrangThai() == TrangThaiThanhToan.THANH_CONG)
+                .findFirst().orElse(null);
 
         return new TransactionHistoryDto(
                 datCho.getId(),
@@ -162,8 +143,8 @@ public class ThanhToanService {
                 ngayBay,
                 datCho.getTongGiaBan(),
                 datCho.getTrangThai().name(),
-                phuongThucStr,
-                maGiaoDichStr
+                payment == null ? null : payment.getPhuongThuc().name(),
+                payment == null ? null : payment.getMaGiaoDich()
         );
     }
 }

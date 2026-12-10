@@ -15,11 +15,18 @@ import com.team6.quanlyvemaybay.repository.ThanhToanRepository.PaymentReference;
 import com.team6.quanlyvemaybay.repository.VeMayBayRepository;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -41,13 +48,22 @@ class PayPalServiceTest {
     @Mock private ThanhToanRepository payments;
     @Mock private DatChoRepository bookings;
     @Mock private VeMayBayRepository tickets;
+    @Mock private GiuChoService giuChoService;
     private PayPalService service;
 
     @BeforeEach
     void setUp() {
         PaymentProperties properties = new PaymentProperties();
         properties.getPaypal().setSimulationEnabled(true);
-        service = new PayPalService(properties, payments, bookings, tickets);
+        service = new PayPalService(properties, payments, bookings, tickets, giuChoService);
+        Jwt jwt = Jwt.withTokenValue("test").header("alg", "none").subject("10").claim("role", "ADMIN").build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -109,12 +125,42 @@ class PayPalServiceTest {
             properties.getPaypal().setBaseUrl("http://127.0.0.1:" + provider.getAddress().getPort());
             properties.getPaypal().setClientId("test");
             properties.getPaypal().setClientSecret("test");
-            PayPalService recovery = new PayPalService(properties, payments, bookings, tickets);
+            PayPalService recovery = new PayPalService(properties, payments, bookings, tickets, giuChoService);
 
             assertThat(recovery.captureOrder(REAL_ORDER_ID).canDoiSoat()).isTrue();
             assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.THANH_CONG);
             assertThat(payment.getDatCho().getTrangThai()).isEqualTo(TrangThaiDatCho.DA_HUY);
             assertThat(payment.getGhiChu()).contains("CAPTURE-TEST");
+        } finally {
+            provider.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CREATED", "SAVED", "PAYER_ACTION_REQUIRED"})
+    void boKhoaDonKhiPayPalXacNhanChuaCoCapture(String status) throws IOException {
+        ThanhToan payment = stubCheckout(REAL_ORDER_ID, "200000", "200000");
+        HttpServer provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        provider.createContext("/v1/oauth2/token", exchange -> respond(exchange, "{\"access_token\":\"test\"}"));
+        provider.createContext("/v2/checkout/orders/" + REAL_ORDER_ID, exchange -> {
+            assertThat(exchange.getRequestMethod()).isEqualTo("GET");
+            respond(exchange, """
+                    {"status":"%s","purchase_units":[{"reference_id":"PP-TEST"}]}
+                    """.formatted(status));
+        });
+        provider.start();
+        try {
+            PaymentProperties properties = new PaymentProperties();
+            properties.getPaypal().setBaseUrl("http://127.0.0.1:" + provider.getAddress().getPort());
+            properties.getPaypal().setClientId("test");
+            properties.getPaypal().setClientSecret("test");
+            PayPalService checkout = new PayPalService(properties, payments, bookings, tickets, giuChoService);
+
+            checkout.prepareCapture(REAL_ORDER_ID);
+            assertThat(DoiSoatThanhToanService.choXacNhanPayPal(payment)).isTrue();
+            assertThat(checkout.captureOrder(REAL_ORDER_ID).trangThai()).isEqualTo(TrangThaiThanhToan.THAT_BAI);
+            assertThat(DoiSoatThanhToanService.choXacNhanPayPal(payment)).isFalse();
+            assertThat(payment.getDatCho().getTrangThai()).isEqualTo(TrangThaiDatCho.CHO_THANH_TOAN);
         } finally {
             provider.stop(0);
         }
