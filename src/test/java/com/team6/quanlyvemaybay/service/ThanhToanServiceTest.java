@@ -29,6 +29,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -93,6 +94,14 @@ class ThanhToanServiceTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getCode()).isEqualTo("BOOKING_FLIGHT_UNAVAILABLE"));
         verifyNoInteractions(vnPay, paypal);
+    }
+
+    @Test
+    void tuChoiLocLichSuKhiKhoangNgayBiDao() {
+        assertThatThrownBy(() -> service.getHistory(LocalDate.of(2026, 12, 11), LocalDate.of(2026, 12, 10), null, 0, 10))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getCode()).isEqualTo("INVALID_DATE_RANGE"));
+        verifyNoInteractions(bookings, payments, tickets);
     }
 
     @Test

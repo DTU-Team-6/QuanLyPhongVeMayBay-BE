@@ -119,3 +119,9 @@
 
 - Bổ sung API giá thấp nhất theo ngày, tính tổng giá và thuế, loại chuyến đã qua giờ hoặc đã hủy, kiểm tra đủ ghế và giới hạn tra cứu 31 ngày.
 - Kiểm tra API với MariaDB tách riêng. Luồng tích hợp đã qua xác thực, đặt và hủy, VNPay/PayPal mô phỏng, đối soát, chat, báo cáo, tin tức, danh sách vé và xuất PDF.
+
+### Lọc hạng vé và sắp xếp lịch sử giao dịch
+
+- Danh sách chuyến và giá theo ngày cùng nhận hạng vé tùy chọn. Kiểm tra trực tiếp với hai hạng trên cùng chuyến.
+- Lịch sử sắp xếp thêm theo ID để ổn định phân trang khi hai đơn có cùng thời điểm. API từ chối khoảng ngày đảo ngược.
+- Build backend đạt 243/243 bài kiểm thử. Đã xác nhận hai đơn khứ hồi cùng thời điểm nằm đúng ở hai trang riêng.

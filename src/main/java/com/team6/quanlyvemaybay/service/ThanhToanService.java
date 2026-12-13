@@ -93,6 +93,10 @@ public class ThanhToanService {
     @Transactional(readOnly = true)
     public PageResponse<TransactionHistoryDto> getHistory(LocalDate tuNgay, LocalDate denNgay,
                                                            TrangThaiDatCho trangThai, int page, int size) {
+        if (tuNgay != null && denNgay != null && tuNgay.isAfter(denNgay)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_DATE_RANGE",
+                    "Ngày bắt đầu không được lớn hơn ngày kết thúc.");
+        }
         if (page < 0) page = 0;
         if (size <= 0 || size > 100) size = 10;
 

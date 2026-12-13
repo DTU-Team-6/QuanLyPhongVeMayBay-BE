@@ -41,7 +41,7 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
             WHERE (:tuNgay IS NULL OR dc.ngayDat >= :tuNgay)
               AND (:denNgay IS NULL OR dc.ngayDat < :denNgay)
               AND (:trangThai IS NULL OR dc.trangThai = :trangThai)
-            ORDER BY dc.ngayDat DESC
+            ORDER BY dc.ngayDat DESC, dc.id DESC
             """)
     org.springframework.data.domain.Page<DatCho> findHistory(
             @Param("tuNgay") LocalDateTime tuNgay,
@@ -56,7 +56,7 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
               AND (:tuNgay IS NULL OR dc.ngayDat >= :tuNgay)
               AND (:denNgay IS NULL OR dc.ngayDat < :denNgay)
               AND (:trangThai IS NULL OR dc.trangThai = :trangThai)
-            ORDER BY dc.ngayDat DESC
+            ORDER BY dc.ngayDat DESC, dc.id DESC
             """)
     org.springframework.data.domain.Page<DatCho> findHistoryByCustomer(
             @Param("khachHangId") Long khachHangId,
