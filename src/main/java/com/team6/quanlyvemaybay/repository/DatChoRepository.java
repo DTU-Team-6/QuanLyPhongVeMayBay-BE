@@ -41,12 +41,14 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
             WHERE (:tuNgay IS NULL OR dc.ngayDat >= :tuNgay)
               AND (:denNgay IS NULL OR dc.ngayDat < :denNgay)
               AND (:trangThai IS NULL OR dc.trangThai = :trangThai)
+              AND (:mocHetHan IS NULL OR dc.ngayDat > :mocHetHan)
             ORDER BY dc.ngayDat DESC, dc.id DESC
             """)
     org.springframework.data.domain.Page<DatCho> findHistory(
             @Param("tuNgay") LocalDateTime tuNgay,
             @Param("denNgay") LocalDateTime denNgay,
             @Param("trangThai") TrangThaiDatCho trangThai,
+            @Param("mocHetHan") LocalDateTime mocHetHan,
             org.springframework.data.domain.Pageable pageable
     );
 
@@ -56,6 +58,7 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
               AND (:tuNgay IS NULL OR dc.ngayDat >= :tuNgay)
               AND (:denNgay IS NULL OR dc.ngayDat < :denNgay)
               AND (:trangThai IS NULL OR dc.trangThai = :trangThai)
+              AND (:mocHetHan IS NULL OR dc.ngayDat > :mocHetHan)
             ORDER BY dc.ngayDat DESC, dc.id DESC
             """)
     org.springframework.data.domain.Page<DatCho> findHistoryByCustomer(
@@ -63,6 +66,7 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
             @Param("tuNgay") LocalDateTime tuNgay,
             @Param("denNgay") LocalDateTime denNgay,
             @Param("trangThai") TrangThaiDatCho trangThai,
+            @Param("mocHetHan") LocalDateTime mocHetHan,
             org.springframework.data.domain.Pageable pageable
     );
 

@@ -92,7 +92,8 @@ public class ThanhToanService {
 
     @Transactional(readOnly = true)
     public PageResponse<TransactionHistoryDto> getHistory(LocalDate tuNgay, LocalDate denNgay,
-                                                           TrangThaiDatCho trangThai, int page, int size) {
+                                                           TrangThaiDatCho trangThai, boolean chiConHanGiuCho,
+                                                           int page, int size) {
         if (tuNgay != null && denNgay != null && tuNgay.isAfter(denNgay)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_DATE_RANGE",
                     "Ngày bắt đầu không được lớn hơn ngày kết thúc.");
@@ -104,6 +105,11 @@ public class ThanhToanService {
         LocalDateTime end = denNgay != null ? denNgay.plusDays(1).atStartOfDay() : null;
 
         Pageable pageable = PageRequest.of(page, size);
+        if (chiConHanGiuCho && trangThai != null && trangThai != TrangThaiDatCho.CHO_THANH_TOAN) {
+            return PageResponse.of(Page.empty(pageable));
+        }
+        TrangThaiDatCho trangThaiLoc = chiConHanGiuCho ? TrangThaiDatCho.CHO_THANH_TOAN : trangThai;
+        LocalDateTime mocHetHan = chiConHanGiuCho ? giuChoService.mocHetHan() : null;
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         boolean isStaffOrAdmin = auth != null && auth.getAuthorities().stream()
@@ -111,10 +117,11 @@ public class ThanhToanService {
 
         Page<DatCho> bookingPage;
         if (isStaffOrAdmin) {
-            bookingPage = datChoRepository.findHistory(start, end, trangThai, pageable);
+            bookingPage = datChoRepository.findHistory(start, end, trangThaiLoc, mocHetHan, pageable);
         } else if (auth != null && auth.getPrincipal() instanceof Jwt jwt
                 && "KHACH_HANG".equals(jwt.getClaimAsString("role"))) {
-            bookingPage = datChoRepository.findHistoryByCustomer(DatChoService.maTaiKhoan(jwt), start, end, trangThai, pageable);
+            bookingPage = datChoRepository.findHistoryByCustomer(
+                    DatChoService.maTaiKhoan(jwt), start, end, trangThaiLoc, mocHetHan, pageable);
         } else {
             bookingPage = Page.empty(pageable);
         }

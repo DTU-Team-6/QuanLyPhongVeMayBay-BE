@@ -98,7 +98,8 @@ class ThanhToanServiceTest {
 
     @Test
     void tuChoiLocLichSuKhiKhoangNgayBiDao() {
-        assertThatThrownBy(() -> service.getHistory(LocalDate.of(2026, 12, 11), LocalDate.of(2026, 12, 10), null, 0, 10))
+        assertThatThrownBy(() -> service.getHistory(
+                LocalDate.of(2026, 12, 11), LocalDate.of(2026, 12, 10), null, false, 0, 10))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getCode()).isEqualTo("INVALID_DATE_RANGE"));
         verifyNoInteractions(bookings, payments, tickets);
@@ -108,7 +109,7 @@ class ThanhToanServiceTest {
     void lichSuLayGiaoDichDaThanhToanDonBoQuaKhoanDoiSoat() {
         DatCho booking = booking(10);
         booking.setTrangThai(TrangThaiDatCho.DA_THANH_TOAN);
-        when(bookings.findHistoryByCustomer(7L, null, null, null, PageRequest.of(0, 10)))
+        when(bookings.findHistoryByCustomer(7L, null, null, null, null, PageRequest.of(0, 10)))
                 .thenReturn(new PageImpl<>(List.of(booking)));
         ThanhToan late = new ThanhToan("LATE", booking, PhuongThucThanhToan.VNPAY,
                 booking.getTongGiaBan(), TrangThaiThanhToan.THANH_CONG);
@@ -117,10 +118,20 @@ class ThanhToanServiceTest {
                 booking.getTongGiaBan(), TrangThaiThanhToan.THANH_CONG);
         when(payments.findByDatChoIdOrderByThoiGianThanhToanDesc(booking.getId())).thenReturn(List.of(late, paid));
 
-        var history = service.getHistory(null, null, null, 0, 10).content().getFirst();
+        var history = service.getHistory(null, null, null, false, 0, 10).content().getFirst();
 
         assertThat(history.phuongThucThanhToan()).isEqualTo("PAYPAL");
         assertThat(history.maGiaoDich()).isEqualTo("PAID");
+    }
+
+    @Test
+    void locDonConHanTheoMocGiuChoTruocKhiPhanTrang() {
+        DatCho booking = booking(10);
+        when(bookings.findHistoryByCustomer(7L, null, null, TrangThaiDatCho.CHO_THANH_TOAN,
+                hold.mocHetHan(), PageRequest.of(0, 1))).thenReturn(new PageImpl<>(List.of(booking)));
+
+        assertThat(service.getHistory(null, null, null, true, 0, 1).content())
+                .singleElement().satisfies(item -> assertThat(item.datChoId()).isEqualTo(booking.getId()));
     }
 
     @Test

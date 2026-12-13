@@ -176,7 +176,7 @@ class ThanhToanControllerTest {
                 true
         );
 
-        when(thanhToanService.getHistory(any(), any(), any(), eq(0), eq(10)))
+        when(thanhToanService.getHistory(any(), any(), any(), eq(false), eq(0), eq(10)))
                 .thenReturn(pageResponse);
 
         mockMvc.perform(get("/api/v1/thanh-toan/lich-su")

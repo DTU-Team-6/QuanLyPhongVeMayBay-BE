@@ -157,9 +157,11 @@ public class ThanhToanController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay,
             @RequestParam(required = false) TrangThaiDatCho trangThai,
+            @RequestParam(defaultValue = "false") boolean chiConHanGiuCho,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        PageResponse<TransactionHistoryDto> history = thanhToanService.getHistory(tuNgay, denNgay, trangThai, page, size);
+        PageResponse<TransactionHistoryDto> history =
+                thanhToanService.getHistory(tuNgay, denNgay, trangThai, chiConHanGiuCho, page, size);
         return ResponseEntity.ok(ApiResponse.ok(history, "Lấy lịch sử giao dịch thành công"));
     }
 

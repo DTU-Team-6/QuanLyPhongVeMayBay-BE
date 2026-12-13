@@ -130,3 +130,8 @@
 
 - API đặt vé một chiều nhận UUID yêu cầu và khóa tài khoản trong giao dịch. Gửi lại cùng nội dung trả về đơn cũ, gửi nội dung khác với cùng UUID trả lỗi `BOOKING_REQUEST_CONFLICT`.
 - Build backend đạt 244/244 bài kiểm thử. Trên MariaDB thử nghiệm, gửi lại sau khi mất phản hồi và gửi đồng thời chỉ tạo một đơn, giữ ghế một lần và trả ghế khi hủy.
+
+### Lọc đơn còn hạn trên màn hình thanh toán
+
+- API lịch sử hỗ trợ `chiConHanGiuCho=true` để lấy đơn chờ thanh toán còn hạn trước khi phân trang. Lịch sử mặc định tiếp tục trả các trạng thái theo bộ lọc hiện có.
+- Build đạt 245/245 bài kiểm thử trên MariaDB. Trình duyệt kiểm tra màn hình thanh toán chỉ hiện đơn còn hạn và lịch sử vẫn giữ các đơn cũ.
