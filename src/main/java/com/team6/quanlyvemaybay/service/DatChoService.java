@@ -51,8 +51,8 @@ import java.util.UUID;
  */
 @Service
 public class DatChoService {
-    private static final int DO_DAI_MA_KHU_HOI = 10;
-    private static final BigInteger SO_MA_KHU_HOI = BigInteger.valueOf(36).pow(DO_DAI_MA_KHU_HOI);
+    private static final int DO_DAI_MA_DAT_CHO = 10;
+    private static final BigInteger SO_MA_DAT_CHO = BigInteger.valueOf(36).pow(DO_DAI_MA_DAT_CHO);
 
     private final HangVeChuyenBayRepository hangVeRepo;
     private final DatChoRepository datChoRepo;
@@ -85,30 +85,57 @@ public class DatChoService {
     }
 
     @Transactional
-    public BookingResponse create(BookingRequest req) {
-        String maDatCho = UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+    public BookingResponse create(BookingRequest req, UUID maYeuCau) {
+        if (maYeuCau == null) {
+            String maDatCho = UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+            return taoDon(req, timHangVe(req.hangVeId()), giuChoService.gioHienTai().withNano(0), maDatCho);
+        }
+        Jwt jwt = jwtHienTai();
+        Long taiKhoanId = khoaTaiKhoanDatCho(jwt);
+        String maDatCho = taoMaTuYeuCau(taiKhoanId + ":" + maYeuCau + ":MOT_CHIEU");
+        DatCho daLuu = datChoRepo.findByMaDatCho(maDatCho).orElse(null);
+        if (daLuu != null) {
+            if (!cungNguoiDat(daLuu, taiKhoanId, jwt.getClaimAsString("role")) || !trungNoiDungDatCho(daLuu, req)) {
+                throw trungMaYeuCau();
+            }
+            return phanHoiDatCho(daLuu, req.hanhKhach().size());
+        }
         return taoDon(req, timHangVe(req.hangVeId()), giuChoService.gioHienTai().withNano(0), maDatCho);
+    }
+
+    private boolean trungNoiDungDatCho(DatCho datCho, BookingRequest req) {
+        if (!req.emailNguoiDat().equals(datCho.getEmailNguoiDat())
+                || !req.soDienThoaiNguoiDat().equals(datCho.getSoDienThoaiNguoiDat())
+                || !req.hoTenNguoiDat().equals(datCho.getHoTenNguoiDat())
+                || !veMayBayRepo.existsByDatChoIdAndHangVeId(datCho.getId(), req.hangVeId())) {
+            return false;
+        }
+        var hanhKhachDaLuu = hanhKhachRepo.findByDatChoIdOrderById(datCho.getId()).stream()
+                .map(hk -> new PassengerRequest(hk.getHoTen(), hk.getNgaySinh(), hk.getGioiTinh(), hk.getEmail(),
+                        hk.getSoDienThoai(), hk.getCmndPassport(), hk.getLoaiHanhKhach()))
+                .toList();
+        return hanhKhachDaLuu.equals(req.hanhKhach())
+                && datCho.getSoNguoiLon() == req.soNguoiLon()
+                && datCho.getSoTreEm() == req.soTreEm()
+                && datCho.getSoEmBe() == req.getEffectiveSoEmBe();
     }
 
     @Transactional
     public RoundTripBookingResponse createRoundTrip(RoundTripBookingRequest request) {
         BookingRequest outbound = request.chieuDi();
         Jwt jwt = jwtHienTai();
-        Long taiKhoanId = maTaiKhoan(jwt);
+        Long taiKhoanId = khoaTaiKhoanDatCho(jwt);
         String vaiTro = jwt.getClaimAsString("role");
-        // Các bản thử lại phải đọc hai mã đặt chỗ sau khi lần trước của cùng tài khoản đã commit.
-        nguoiDungRepo.findForUpdate(taiKhoanId).orElseThrow(DatChoService::khongCoQuyen);
         String khoa = taiKhoanId + ":" + request.maYeuCau();
         // Mã chiều đi tìm lượt đặt đã lưu. Mã chiều về kiểm tra nội dung yêu cầu khi thử lại.
-        String maDi = taoMaKhuHoi(khoa + ":DI");
-        String maVe = taoMaKhuHoi(khoa + ":VE:" + objectMapper.writeValueAsString(request));
+        String maDi = taoMaTuYeuCau(khoa + ":DI");
+        String maVe = taoMaTuYeuCau(khoa + ":VE:" + objectMapper.writeValueAsString(request));
         DatCho donDiDaLuu = datChoRepo.findByMaDatCho(maDi).orElse(null);
         DatCho donVeDaLuu = datChoRepo.findByMaDatCho(maVe).orElse(null);
         if (donDiDaLuu != null || donVeDaLuu != null || maDi.equals(maVe)) {
             if (!cungNguoiDat(donDiDaLuu, taiKhoanId, vaiTro) || !cungNguoiDat(donVeDaLuu, taiKhoanId, vaiTro)
                     || maDi.equals(maVe)) {
-                throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_REQUEST_CONFLICT",
-                        "Không thể dùng lại lượt đặt với thông tin này. Vui lòng kiểm tra đơn trước khi đặt lại.");
+                throw trungMaYeuCau();
             }
             return new RoundTripBookingResponse(phanHoiDatCho(donDiDaLuu, outbound.hanhKhach().size()),
                     phanHoiDatCho(donVeDaLuu, outbound.hanhKhach().size()));
@@ -136,11 +163,23 @@ public class DatChoService {
         return new RoundTripBookingResponse(taoDon(outbound, outboundFare, createdAt, maDi), bookedInbound);
     }
 
-    private static String taoMaKhuHoi(String duLieu) {
+    private Long khoaTaiKhoanDatCho(Jwt jwt) {
+        Long id = maTaiKhoan(jwt);
+        // Tuần tự hóa các lần đặt lại của cùng tài khoản đến sau khi lần trước đã commit.
+        nguoiDungRepo.findForUpdate(id).orElseThrow(DatChoService::khongCoQuyen);
+        return id;
+    }
+
+    private static BusinessException trungMaYeuCau() {
+        return new BusinessException(HttpStatus.CONFLICT, "BOOKING_REQUEST_CONFLICT",
+                "Không thể dùng lại lượt đặt với thông tin này. Vui lòng kiểm tra đơn trước khi đặt lại.");
+    }
+
+    private static String taoMaTuYeuCau(String duLieu) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(duLieu.getBytes(StandardCharsets.UTF_8));
-            String ma = new BigInteger(1, hash).mod(SO_MA_KHU_HOI).toString(36).toUpperCase(Locale.ROOT);
-            return "0".repeat(DO_DAI_MA_KHU_HOI - ma.length()) + ma;
+            String ma = new BigInteger(1, hash).mod(SO_MA_DAT_CHO).toString(36).toUpperCase(Locale.ROOT);
+            return "0".repeat(DO_DAI_MA_DAT_CHO - ma.length()) + ma;
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException("Không tìm thấy SHA-256", error);
         }

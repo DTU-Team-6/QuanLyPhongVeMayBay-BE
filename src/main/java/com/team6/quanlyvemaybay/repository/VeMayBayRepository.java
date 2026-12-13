@@ -89,6 +89,8 @@ public interface VeMayBayRepository extends JpaRepository<VeMayBay, Long> {
 
     List<VeMayBay> findByDatChoId(Long datChoId);
 
+    boolean existsByDatChoIdAndHangVeId(Long datChoId, Long hangVeId);
+
     @Query(value = """
             select v from VeMayBay v
             join fetch v.datCho dc

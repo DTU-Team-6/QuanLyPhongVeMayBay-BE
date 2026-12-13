@@ -6,6 +6,7 @@ import com.team6.quanlyvemaybay.dto.booking.RoundTripBookingRequest;
 import com.team6.quanlyvemaybay.entity.ChuyenBay;
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.HangVeChuyenBay;
+import com.team6.quanlyvemaybay.entity.HanhKhach;
 import com.team6.quanlyvemaybay.entity.NguoiDung;
 import com.team6.quanlyvemaybay.entity.NhanVien;
 import com.team6.quanlyvemaybay.entity.SanBay;
@@ -123,12 +124,44 @@ class DatChoServiceTest {
                 GioiTinh.Nam, null, null, "TEST-PASS", LoaiHanhKhach.NGUOI_LON);
 
         service.create(new BookingRequest(7L, "contact@example.com", "0123456789", "Nguyễn An",
-                1, 0, 0, List.of(passenger)));
+                1, 0, 0, List.of(passenger)), null);
 
         ArgumentCaptor<DatCho> saved = ArgumentCaptor.forClass(DatCho.class);
         verify(bookings).save(saved.capture());
         assertThat(saved.getValue().getKhachHangId()).isNull();
         assertThat(saved.getValue().getNhanVien()).isSameAs(employee);
+    }
+
+    @Test
+    void datMotChieuThuLaiTraVeDonCuVaTuChoiThongTinDaDoi() {
+        signIn(1L, "KHACH_HANG");
+        when(accounts.findForUpdate(1L)).thenReturn(Optional.of(new NguoiDung()));
+        when(fares.findById(71L)).thenReturn(Optional.of(fare(71L, "HAN", "SGN", 1)));
+        when(fares.reserveSeats(71L, 1)).thenReturn(1);
+        when(bookings.save(any())).thenAnswer(invocation -> {
+            DatCho booking = invocation.getArgument(0);
+            booking.setId(3L);
+            return booking;
+        });
+        when(passengers.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        UUID key = UUID.randomUUID();
+        BookingRequest request = bookingRequest(71L);
+        var created = service.create(request, key);
+        var booking = ArgumentCaptor.forClass(DatCho.class);
+        var passenger = ArgumentCaptor.forClass(HanhKhach.class);
+        verify(bookings).save(booking.capture());
+        verify(passengers).save(passenger.capture());
+        when(bookings.findByMaDatCho(created.maDatCho())).thenReturn(Optional.of(booking.getValue()));
+        when(tickets.existsByDatChoIdAndHangVeId(3L, 71L)).thenReturn(true);
+        when(passengers.findByDatChoIdOrderById(3L)).thenReturn(List.of(passenger.getValue()));
+
+        assertThat(service.create(request, key)).isEqualTo(created);
+        assertThatThrownBy(() -> service.create(bookingRequest(72L), key))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("BOOKING_REQUEST_CONFLICT"));
+        verify(fares).reserveSeats(71L, 1);
+        verify(bookings).save(any());
     }
 
     @Test

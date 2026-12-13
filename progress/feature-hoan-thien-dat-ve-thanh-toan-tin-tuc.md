@@ -125,3 +125,8 @@
 - Danh sách chuyến và giá theo ngày cùng nhận hạng vé tùy chọn. Kiểm tra trực tiếp với hai hạng trên cùng chuyến.
 - Lịch sử sắp xếp thêm theo ID để ổn định phân trang khi hai đơn có cùng thời điểm. API từ chối khoảng ngày đảo ngược.
 - Build backend đạt 243/243 bài kiểm thử. Đã xác nhận hai đơn khứ hồi cùng thời điểm nằm đúng ở hai trang riêng.
+
+### Thử lại đặt vé một chiều
+
+- API đặt vé một chiều nhận UUID yêu cầu và khóa tài khoản trong giao dịch. Gửi lại cùng nội dung trả về đơn cũ, gửi nội dung khác với cùng UUID trả lỗi `BOOKING_REQUEST_CONFLICT`.
+- Build backend đạt 244/244 bài kiểm thử. Trên MariaDB thử nghiệm, gửi lại sau khi mất phản hồi và gửi đồng thời chỉ tạo một đơn, giữ ghế một lần và trả ghế khi hủy.

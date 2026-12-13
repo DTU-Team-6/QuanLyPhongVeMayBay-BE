@@ -10,6 +10,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
 @RestController
 @RequestMapping("/api/v1/dat-cho")
 public class DatChoController {
@@ -21,8 +23,9 @@ public class DatChoController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<BookingResponse>> create(@Valid @RequestBody BookingRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok(service.create(request), "Tạo đặt chỗ và lưu thông tin hành khách thành công"));
+    public ResponseEntity<ApiResponse<BookingResponse>> create(@Valid @RequestBody BookingRequest request,
+            @RequestParam(required = false) UUID maYeuCau) {
+        return ResponseEntity.ok(ApiResponse.ok(service.create(request, maYeuCau), "Tạo đặt chỗ và lưu thông tin hành khách thành công"));
     }
 
     @PostMapping("/{id}/huy")
