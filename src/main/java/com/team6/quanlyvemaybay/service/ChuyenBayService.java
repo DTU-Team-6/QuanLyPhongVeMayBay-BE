@@ -24,11 +24,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,24 +44,46 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class ChuyenBayService {
 
-    public List<FlightSearchResponse> search(String maDi, String maDen, java.time.LocalDate ngayDi,
+    public List<FlightSearchResponse> search(String maDi, String maDen, LocalDate ngayDi,
                                               int soNguoiLon, int soTreEm, String maHang) {
-        if (maDi.equalsIgnoreCase(maDen)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_ROUTE", "Sân bay đi và đến phải khác nhau");
-        }
-        if (ngayDi.isBefore(java.time.LocalDate.now(clock))) {
+        int soCho = kiemTraTimKiem(maDi, maDen, soNguoiLon, soTreEm);
+        LocalDateTime hienTai = LocalDateTime.now(clock);
+        if (ngayDi.isBefore(hienTai.toLocalDate())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_DATE", "Ngày bay không được ở quá khứ");
-        }
-        int soCho = soNguoiLon + soTreEm;
-        if (soCho > 9) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "PASSENGER_LIMIT_EXCEEDED", "Tổng số hành khách tìm kiếm không được vượt quá 9 người");
         }
         return hangVeChuyenBayRepository.findForSearch(maDi.toUpperCase(Locale.ROOT), maDen.toUpperCase(Locale.ROOT),
                         ngayDi.atStartOfDay(), ngayDi.plusDays(1).atStartOfDay(),
                         TrangThaiChuyenBay.DA_HUY, TrangThaiHang.HOAT_DONG, soCho,
                         maHang == null ? null : maHang.toUpperCase(Locale.ROOT))
-                .stream().filter(hv -> hv.getChuyenBay().getThoiGianKhoiHanh().isAfter(LocalDateTime.now(clock)))
+                .stream().filter(hv -> hv.getChuyenBay().getThoiGianKhoiHanh().isAfter(hienTai))
                 .map(this::toSearchResponse).toList();
+    }
+
+    public Map<String, BigDecimal> giaThapNhatTheoNgay(String maDi, String maDen, LocalDate batDau, LocalDate ketThuc,
+                                                      int soNguoiLon, int soTreEm) {
+        int soCho = kiemTraTimKiem(maDi, maDen, soNguoiLon, soTreEm);
+        long khoangNgay = ChronoUnit.DAYS.between(batDau, ketThuc);
+        if (khoangNgay < 0 || khoangNgay >= 31) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_DATE_RANGE", "Khoảng tra giá phải từ 1 đến 31 ngày");
+        }
+        Map<String, BigDecimal> ketQua = new LinkedHashMap<>();
+        for (var dong : hangVeChuyenBayRepository.findMinPricesByDate(maDi.toUpperCase(Locale.ROOT),
+                maDen.toUpperCase(Locale.ROOT), batDau.atStartOfDay(), ketThuc.plusDays(1).atStartOfDay(),
+                LocalDateTime.now(clock), soCho)) {
+            ketQua.put(dong.getNgay().toString(), dong.getGia());
+        }
+        return ketQua;
+    }
+
+    private int kiemTraTimKiem(String maDi, String maDen, int soNguoiLon, int soTreEm) {
+        if (maDi.equalsIgnoreCase(maDen)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_ROUTE", "Sân bay đi và đến phải khác nhau");
+        }
+        int soCho = soNguoiLon + soTreEm;
+        if (soCho > 9) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "PASSENGER_LIMIT_EXCEEDED", "Tổng số hành khách tìm kiếm không được vượt quá 9 người");
+        }
+        return soCho;
     }
 
     public FlightDetailResponse detail(Long id) {

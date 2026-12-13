@@ -19,11 +19,13 @@ import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -46,6 +48,23 @@ class ChuyenBayServiceTest {
     void setUp() {
         Clock fixedClock = Clock.fixed(Instant.parse("2026-11-10T03:00:00Z"), VN_ZONE);
         chuyenBayService = new ChuyenBayService(hangVeChuyenBayRepository, fixedClock);
+    }
+
+    @Test
+    void traGiaTheoNgayVoiKhoangBaoGomNgayCuoi() {
+        var row = new HangVeChuyenBayRepository.GiaTheoNgay() {
+            @Override public LocalDate getNgay() { return LocalDate.of(2026, 11, 13); }
+            @Override public BigDecimal getGia() { return new BigDecimal("280000"); }
+        };
+        when(hangVeChuyenBayRepository.findMinPricesByDate("HAN", "SGN",
+                LocalDateTime.of(2026, 11, 9, 0, 0), LocalDateTime.of(2026, 11, 14, 0, 0),
+                LocalDateTime.of(2026, 11, 10, 10, 0), 3)).thenReturn(List.of(row));
+
+        assertThat(chuyenBayService.giaThapNhatTheoNgay("han", "sgn", LocalDate.of(2026, 11, 9),
+                LocalDate.of(2026, 11, 13), 2, 1)).containsOnlyKeys("2026-11-13")
+                .hasEntrySatisfying("2026-11-13", gia -> assertThat(gia).isEqualByComparingTo("280000"));
+        assertThatThrownBy(() -> chuyenBayService.giaThapNhatTheoNgay("HAN", "SGN", LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 12, 2), 2, 1)).hasMessageContaining("31 ngày");
     }
 
     @Test

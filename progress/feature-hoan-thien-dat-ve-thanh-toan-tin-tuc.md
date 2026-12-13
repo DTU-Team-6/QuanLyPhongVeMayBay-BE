@@ -114,3 +114,8 @@
 
 - Ca đã đóng giữ nguyên trạng thái khi nhận lại đúng lý do và mã giao dịch VNPay. Tín hiệu mới vẫn đưa giao dịch trở lại danh sách đối soát.
 - `gradlew.bat build` đạt 241/241 test, gồm thử lại cùng mã yêu cầu và phiên đối soát nhận phản hồi lặp qua IPN lẫn truy vấn.
+
+### Rà soát lịch giá chuyến bay
+
+- Bổ sung API giá thấp nhất theo ngày, tính tổng giá và thuế, loại chuyến đã qua giờ hoặc đã hủy, kiểm tra đủ ghế và giới hạn tra cứu 31 ngày.
+- Kiểm tra API với MariaDB tách riêng. Luồng tích hợp đã qua xác thực, đặt và hủy, VNPay/PayPal mô phỏng, đối soát, chat, báo cáo, tin tức, danh sách vé và xuất PDF.

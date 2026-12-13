@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -47,6 +49,28 @@ public interface HangVeChuyenBayRepository extends JpaRepository<HangVeChuyenBay
             @Param("trangThaiHuy") TrangThaiChuyenBay trangThaiHuy,
             @Param("trangThaiHang") TrangThaiHang trangThaiHang,
             @Param("soCho") int soCho, @Param("maHang") String maHang);
+
+    interface GiaTheoNgay {
+        LocalDate getNgay();
+        BigDecimal getGia();
+    }
+
+    @Query(value = """
+            SELECT DATE(cb.thoi_gian_khoi_hanh) AS ngay, MIN(hv.gia_ban + hv.thue_phi) AS gia
+            FROM hang_ve_chuyen_bay hv
+            JOIN chuyen_bay cb ON cb.id = hv.chuyen_bay_id
+            JOIN hang_hang_khong h ON h.ma_hang = cb.ma_hang
+            WHERE cb.ma_san_bay_di = :maDi AND cb.ma_san_bay_den = :maDen
+              AND cb.thoi_gian_khoi_hanh >= :tu AND cb.thoi_gian_khoi_hanh < :denGio
+              AND cb.thoi_gian_khoi_hanh > :hienTai
+              AND cb.trang_thai <> 'DA_HUY' AND h.trang_thai = 'HOAT_DONG'
+              AND hv.so_ghe_trong >= :soCho
+            GROUP BY DATE(cb.thoi_gian_khoi_hanh)
+            ORDER BY ngay
+            """, nativeQuery = true)
+    List<GiaTheoNgay> findMinPricesByDate(@Param("maDi") String maDi, @Param("maDen") String maDen,
+                                         @Param("tu") LocalDateTime tu, @Param("denGio") LocalDateTime denGio,
+                                         @Param("hienTai") LocalDateTime hienTai, @Param("soCho") int soCho);
 
     @Query("""
             SELECT hv FROM HangVeChuyenBay hv
