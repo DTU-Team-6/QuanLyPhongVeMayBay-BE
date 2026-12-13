@@ -16,6 +16,7 @@ import com.team6.quanlyvemaybay.entity.HangVeChuyenBay;
 import com.team6.quanlyvemaybay.entity.SanBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiChuyenBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiHang;
+import com.team6.quanlyvemaybay.entity.enums.LoaiKhoang;
 import com.team6.quanlyvemaybay.repository.HangVeChuyenBayRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -45,7 +46,7 @@ import java.util.Set;
 public class ChuyenBayService {
 
     public List<FlightSearchResponse> search(String maDi, String maDen, LocalDate ngayDi,
-                                              int soNguoiLon, int soTreEm, String maHang) {
+                                              int soNguoiLon, int soTreEm, String maHang, LoaiKhoang loaiKhoang) {
         int soCho = kiemTraTimKiem(maDi, maDen, soNguoiLon, soTreEm);
         LocalDateTime hienTai = LocalDateTime.now(clock);
         if (ngayDi.isBefore(hienTai.toLocalDate())) {
@@ -54,13 +55,13 @@ public class ChuyenBayService {
         return hangVeChuyenBayRepository.findForSearch(maDi.toUpperCase(Locale.ROOT), maDen.toUpperCase(Locale.ROOT),
                         ngayDi.atStartOfDay(), ngayDi.plusDays(1).atStartOfDay(),
                         TrangThaiChuyenBay.DA_HUY, TrangThaiHang.HOAT_DONG, soCho,
-                        maHang == null ? null : maHang.toUpperCase(Locale.ROOT))
+                        maHang == null ? null : maHang.toUpperCase(Locale.ROOT), loaiKhoang)
                 .stream().filter(hv -> hv.getChuyenBay().getThoiGianKhoiHanh().isAfter(hienTai))
                 .map(this::toSearchResponse).toList();
     }
 
     public Map<String, BigDecimal> giaThapNhatTheoNgay(String maDi, String maDen, LocalDate batDau, LocalDate ketThuc,
-                                                      int soNguoiLon, int soTreEm) {
+                                                      int soNguoiLon, int soTreEm, LoaiKhoang loaiKhoang) {
         int soCho = kiemTraTimKiem(maDi, maDen, soNguoiLon, soTreEm);
         long khoangNgay = ChronoUnit.DAYS.between(batDau, ketThuc);
         if (khoangNgay < 0 || khoangNgay >= 31) {
@@ -69,7 +70,7 @@ public class ChuyenBayService {
         Map<String, BigDecimal> ketQua = new LinkedHashMap<>();
         for (var dong : hangVeChuyenBayRepository.findMinPricesByDate(maDi.toUpperCase(Locale.ROOT),
                 maDen.toUpperCase(Locale.ROOT), batDau.atStartOfDay(), ketThuc.plusDays(1).atStartOfDay(),
-                LocalDateTime.now(clock), soCho)) {
+                LocalDateTime.now(clock), soCho, loaiKhoang == null ? null : loaiKhoang.name())) {
             ketQua.put(dong.getNgay().toString(), dong.getGia());
         }
         return ketQua;

@@ -3,6 +3,7 @@ package com.team6.quanlyvemaybay.repository;
 import com.team6.quanlyvemaybay.entity.HangVeChuyenBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiChuyenBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiHang;
+import com.team6.quanlyvemaybay.entity.enums.LoaiKhoang;
 import com.team6.quanlyvemaybay.repository.projection.FlightOccupancyRow;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -41,6 +42,7 @@ public interface HangVeChuyenBayRepository extends JpaRepository<HangVeChuyenBay
               AND cb.trangThai <> :trangThaiHuy AND h.trangThai = :trangThaiHang
               AND hv.soGheTrong >= :soCho
               AND (:maHang IS NULL OR h.maHang = :maHang)
+              AND (:loaiKhoang IS NULL OR hv.loaiKhoang = :loaiKhoang)
             ORDER BY cb.thoiGianKhoiHanh ASC, hv.giaBan ASC
             """)
     List<HangVeChuyenBay> findForSearch(
@@ -48,7 +50,7 @@ public interface HangVeChuyenBayRepository extends JpaRepository<HangVeChuyenBay
             @Param("tu") LocalDateTime tu, @Param("denGio") LocalDateTime denGio,
             @Param("trangThaiHuy") TrangThaiChuyenBay trangThaiHuy,
             @Param("trangThaiHang") TrangThaiHang trangThaiHang,
-            @Param("soCho") int soCho, @Param("maHang") String maHang);
+            @Param("soCho") int soCho, @Param("maHang") String maHang, @Param("loaiKhoang") LoaiKhoang loaiKhoang);
 
     interface GiaTheoNgay {
         LocalDate getNgay();
@@ -65,12 +67,14 @@ public interface HangVeChuyenBayRepository extends JpaRepository<HangVeChuyenBay
               AND cb.thoi_gian_khoi_hanh > :hienTai
               AND cb.trang_thai <> 'DA_HUY' AND h.trang_thai = 'HOAT_DONG'
               AND hv.so_ghe_trong >= :soCho
+              AND (:loaiKhoang IS NULL OR hv.loai_khoang = :loaiKhoang)
             GROUP BY DATE(cb.thoi_gian_khoi_hanh)
             ORDER BY ngay
             """, nativeQuery = true)
     List<GiaTheoNgay> findMinPricesByDate(@Param("maDi") String maDi, @Param("maDen") String maDen,
                                          @Param("tu") LocalDateTime tu, @Param("denGio") LocalDateTime denGio,
-                                         @Param("hienTai") LocalDateTime hienTai, @Param("soCho") int soCho);
+                                         @Param("hienTai") LocalDateTime hienTai, @Param("soCho") int soCho,
+                                         @Param("loaiKhoang") String loaiKhoang);
 
     @Query("""
             SELECT hv FROM HangVeChuyenBay hv
