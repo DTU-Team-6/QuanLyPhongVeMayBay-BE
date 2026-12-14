@@ -71,6 +71,22 @@ public class PhienLamMoiService {
         repository.thuHoiNguoiDung(nguoiDungId);
     }
 
+    @Transactional
+    public void thuHoiNguoiDungNgoaiPhienHienTai(Long nguoiDungId, String token) {
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) {
+            repository.thuHoiNguoiDung(nguoiDungId);
+            return;
+        }
+        var phien = repository.findByTokenHashForUpdate(hash(token))
+                .filter(p -> p.getNguoiDungId().equals(nguoiDungId))
+                .filter(p -> !p.isDaSuDung() && !p.isDaThuHoi() && p.getHetHan().isAfter(Instant.now(clock)));
+        if (phien.isPresent()) {
+            repository.thuHoiNguoiDungNgoaiNhom(nguoiDungId, phien.get().getNhomPhien());
+        } else {
+            repository.thuHoiNguoiDung(nguoiDungId);
+        }
+    }
+
     private PhienLamMoi tim(String token) {
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) throw khongHopLe();
         return repository.findByTokenHashForUpdate(hash(token)).orElseThrow(this::khongHopLe);

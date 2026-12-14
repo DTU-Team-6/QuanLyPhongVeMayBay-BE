@@ -1,0 +1,10 @@
+# Cấu hình không nhạy cảm
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: be-config
+  namespace: quanlyvemaybay
+data:
+  COOKIE_SECURE: "false"
+  APP_FRONTEND_URL: "http://localhost:5173"
+  APP_OAUTH2_ENABLED: "false"

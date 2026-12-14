@@ -21,4 +21,4 @@ Thành công trả HTTP 201, `Location: /api/v1/nhan-vien/{id}` và DTO nhân vi
 
 Endpoint yêu cầu đăng nhập với vai trò `ADMIN`. Với yêu cầu POST dùng cookie xác thực, FE phải gửi cookie `XSRF-TOKEN` và header `X-XSRF-TOKEN` tương ứng.
 
-Lưu ý: SRS mô tả ngày dạng `d/m/yyyy` cho giao diện; API JSON dùng ISO `yyyy-MM-dd` để Spring xử lý nhất quán. Project chưa có migration Flyway trên nhánh `develop`; API này không thay đổi schema.
+Lưu ý: SRS mô tả ngày dạng `d/m/yyyy` cho giao diện; API JSON dùng ISO `yyyy-MM-dd` để Spring xử lý nhất quán. API này không thay đổi schema.

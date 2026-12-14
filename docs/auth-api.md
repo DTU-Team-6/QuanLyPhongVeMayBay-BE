@@ -2,11 +2,24 @@
 
 Các endpoint dùng tiền tố `/api/v1/auth`. Token không được trả trong JSON; sau khi đăng nhập, token được đặt trong cookie HttpOnly.
 
-Trước khi dùng, áp dụng thủ công migration `src/main/resources/db/migration/V20261117_1331__them_phien_lam_moi.sql` vào database phù hợp. BE hiện chưa cấu hình Flyway hoặc tự chạy migration.
+BE dùng Flyway; cấu trúc `phien_lam_moi` nằm trong `V1__khoi_tao.sql`. Xác nhận database đích có schema và lịch sử phù hợp trước khi dùng; xem quy trình trong `agents-docs/be/03-database.md`.
 
 ## Đăng nhập Google và Facebook
 
-- Để bật OAuth, áp dụng thủ công thêm migration `src/main/resources/db/migration/V20261117_1552__them_lien_ket_oauth.sql` tạo bảng `dinh_danh_oauth` vào database được chọn; không đụng bảng `lien_ket_oauth` cũ. Đặt `APP_OAUTH2_ENABLED=true`, `APP_FRONTEND_URL` và cặp `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` hoặc `FACEBOOK_CLIENT_ID`/`FACEBOOK_CLIENT_SECRET` trong môi trường BE. Không đặt secret ở FE hoặc commit vào repo.
+- Sao chép `.env.example` thành `.env` và điền cấu hình riêng. Spring Boot không tự đọc `.env`; với Bash hoặc Zsh, chỉ nạp file do bạn tin cậy, dùng cú pháp shell hợp lệ và đặt giá trị chứa ký tự đặc biệt trong dấu nháy phù hợp:
+
+  ```bash
+  cp -n .env.example .env
+  chmod 600 .env
+  # Chỉnh sửa .env trước khi nạp.
+  set -a
+  . ./.env
+  set +a
+  ./gradlew bootRun
+  ```
+
+  File `.env` chứa thông tin nhạy cảm, không commit hoặc chia sẻ; không đặt secret trong frontend. Trên PowerShell, đặt các biến môi trường theo hướng dẫn tại `agents-docs/be/02-dung-moi-truong.md`.
+- Để bật OAuth, xác nhận database có bảng `dinh_danh_oauth` trong schema V1; không đụng bảng `lien_ket_oauth` cũ. Đặt `APP_OAUTH2_ENABLED=true`, `APP_FRONTEND_URL` và cặp `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` hoặc `FACEBOOK_CLIENT_ID`/`FACEBOOK_CLIENT_SECRET` trong môi trường BE. Không đặt secret ở FE hoặc commit vào repo.
 - Đăng ký URI callback BE với nhà cung cấp: `<địa chỉ BE>/login/oauth2/code/google` hoặc `<địa chỉ BE>/login/oauth2/code/facebook`. Cấu hình URL công khai HTTPS và các yêu cầu của nhà cung cấp phù hợp với môi trường.
 - Khi kiểm thử Facebook, bật quyền `email` trong cấu hình use case. Ở chế độ phát triển, Meta tự cho phép callback `http://localhost`; ứng dụng phải đáp ứng yêu cầu của Meta trước khi phát hành.
 - FE chuyển cả trang đến `/oauth2/authorization/google` hoặc `/oauth2/authorization/facebook`. BE xác thực qua OAuth2 rồi chuyển về `<APP_FRONTEND_URL>/auth/callback`; nếu có nhiều origin, dùng origin đầu tiên.
@@ -15,7 +28,7 @@ Trước khi dùng, áp dụng thủ công migration `src/main/resources/db/migr
 
 ## Ảnh đại diện Cloudinary
 
-Trước khi dùng, áp dụng thủ công migration `src/main/resources/db/migration/V20261118_1246__them_public_id_avatar.sql` để thêm `nguoi_dung.anh_dai_dien_public_id`. Cấu hình `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` và `CLOUDINARY_AVATAR_UPLOAD_PRESET` trong môi trường BE. Upload preset phải là signed preset; giới hạn định dạng JPEG/PNG/WebP và kích thước tối đa 5 MB.
+Trước khi dùng, xác nhận database có cột `nguoi_dung.anh_dai_dien_public_id` trong schema V1. Cấu hình `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` và `CLOUDINARY_AVATAR_UPLOAD_PRESET` trong môi trường BE. Upload preset phải là signed preset; giới hạn định dạng JPEG/PNG/WebP và kích thước tối đa 5 MB.
 
 ### `POST /api/v1/auth/avatar/upload-signature`
 
@@ -152,10 +165,27 @@ Yêu cầu đăng nhập và CSRF token hợp lệ. Mật khẩu hiện tại ph
 - Mật khẩu mới trùng mật khẩu hiện tại: `400 PASSWORD_UNCHANGED`.
 - Thu hồi refresh token của tài khoản. Access token đã phát hành vẫn có thể hợp lệ đến hết thời hạn tối đa 15 phút.
 
+### Khôi phục mật khẩu qua email
+
+Xác nhận database có bảng `xac_thuc_token` và `gioi_han_quen_mat_khau` trong schema V1. Cấu hình `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` và `APP_FRONTEND_URL` trong môi trường BE; SMTP yêu cầu STARTTLS. Khi thử nghiệm dùng Mailtrap Sandbox; khi triển khai cần địa chỉ gửi được nhà cung cấp xác minh. Không chia sẻ thông tin SMTP.
+
+Cả hai endpoint công khai nhưng vẫn yêu cầu cookie và header CSRF.
+
+#### `POST /api/v1/auth/forgot-password`
+
+Body: `{"email":"khach@example.com"}`. Trả `200` với thông báo chung dù tài khoản không tồn tại hoặc không có mật khẩu. Tài khoản đang hoạt động có mật khẩu nhận liên kết dùng một lần, hiệu lực 15 phút; yêu cầu mới thu hồi liên kết cũ. Không gửi email được trả `503 MAIL_UNAVAILABLE`.
+
+Mỗi email tối đa một yêu cầu trong 60 giây và mỗi địa chỉ IP tối đa 10 yêu cầu trong một cửa sổ cố định 15 phút tính từ yêu cầu đầu tiên; lần vượt giới hạn trả `429 PASSWORD_RESET_RATE_LIMITED` trước khi gửi email. Do cửa sổ IP cố định, số yêu cầu trong khoảng 15 phút bất kỳ có thể vượt 10 khi đi qua ranh giới hai cửa sổ. Giới hạn được áp dụng cả với email không tồn tại, lưu mã băm email/IP trong MySQL và dùng chung giữa các instance; mỗi phút dọn tối đa 10.000 bản ghi hết hạn. BE dùng địa chỉ kết nối trực tiếp, không tin các header IP do client gửi; khi có reverse proxy, cần cấu hình nhận diện IP tại hạ tầng proxy tin cậy.
+
+#### `POST /api/v1/auth/reset-password`
+
+Body: `{"token":"<token-từ-fragment>","newPassword":"MatKhauMoi456"}`. Mật khẩu cần 8–72 ký tự, có chữ hoa, chữ thường, số và tối đa 72 byte UTF-8. Thành công trả `200`, thu hồi các liên kết khôi phục còn lại và refresh token. Token không hợp lệ, hết hạn hoặc đã dùng trả `400 PASSWORD_RESET_INVALID`. Access token đã cấp vẫn có thể hợp lệ tới khi hết hạn.
+
 ## Giới hạn đã biết của phiên bản tạm
 
-- Refresh token yêu cầu bảng `phien_lam_moi`; migration phải được áp dụng thủ công trước khi sử dụng.
+- Refresh token yêu cầu bảng `phien_lam_moi`; xác nhận schema database đã được chuẩn bị phù hợp trước khi sử dụng.
 - Đổi mật khẩu không thu hồi access token đã phát hành; token cũ hết hạn theo TTL tối đa 15 phút.
+- Lỗi SMTP khi khôi phục mật khẩu có thể làm lộ sự khác biệt giữa tài khoản phù hợp và không phù hợp. Cần xử lý trước khi triển khai production.
 - CSRF vẫn bật. FE phải gọi endpoint CSRF và gửi header tương ứng cho các request thay đổi dữ liệu.
 - Báo cáo, thống kê, quản lý nhân viên, vé, tin tức và điểm đến ghi mới yêu cầu vai trò `ADMIN` hoặc `NHAN_VIEN`; tạo đặt chỗ yêu cầu đăng nhập. Tìm chuyến bay, thông tin công khai và đọc điểm đến là API công khai.
 - Các API quản lý khách hàng `/api/v1/khach-hang/**` yêu cầu vai trò `ADMIN` hoặc `NHAN_VIEN`; request thay đổi dữ liệu phải có CSRF token hợp lệ.

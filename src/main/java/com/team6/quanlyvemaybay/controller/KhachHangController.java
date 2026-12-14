@@ -5,6 +5,7 @@ import com.team6.quanlyvemaybay.dto.common.PageResponse;
 import com.team6.quanlyvemaybay.dto.khachhang.CapNhatKhachHangRequest;
 import com.team6.quanlyvemaybay.dto.khachhang.KhachHangResponse;
 import com.team6.quanlyvemaybay.dto.khachhang.TaoKhachHangRequest;
+import com.team6.quanlyvemaybay.dto.khachhang.TieuChiTimKhachHang;
 import com.team6.quanlyvemaybay.dto.khachhang.XoaKhachHangResponse;
 import com.team6.quanlyvemaybay.service.KhachHangService;
 import jakarta.validation.Valid;
@@ -37,10 +38,11 @@ public class KhachHangController {
     @GetMapping
     public ApiResponse<PageResponse<KhachHangResponse>> layDanhSach(
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) TieuChiTimKhachHang tieuChi,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size
     ) {
-        PageResponse<KhachHangResponse> result = khachHangService.layDanhSach(keyword, page, size);
+        PageResponse<KhachHangResponse> result = khachHangService.layDanhSach(keyword, tieuChi, page, size);
         return ApiResponse.ok(result, "Lấy danh sách khách hàng thành công");
     }
 
