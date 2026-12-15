@@ -86,6 +86,12 @@ public class ThanhToanController {
         return ResponseEntity.ok(ApiResponse.ok(response, response.thongBao()));
     }
 
+    @PostMapping("/vnpay/mo-phong/xac-nhan")
+    public ApiResponse<PaymentCallbackResponse> confirmVnPaySimulation(@RequestParam Map<String, String> queryParams) {
+        PaymentCallbackResponse response = vnPayService.confirmSimulation(queryParams);
+        return ApiResponse.ok(response, response.thongBao());
+    }
+
     @Operation(summary = "Nhận thông báo thanh toán trực tiếp từ máy chủ VNPay")
     @GetMapping("/vnpay/ipn")
     public Map<String, String> handleVnPayIpn(@RequestParam Map<String, String> queryParams) {

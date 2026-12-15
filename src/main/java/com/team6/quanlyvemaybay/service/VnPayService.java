@@ -5,6 +5,7 @@ import com.team6.quanlyvemaybay.dto.payment.PaymentCallbackResponse;
 import com.team6.quanlyvemaybay.dto.payment.PaymentUrlResponse;
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.ThanhToan;
+import com.team6.quanlyvemaybay.entity.VeMayBay;
 import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan;
@@ -129,33 +130,58 @@ public class VnPayService {
                 datCho.getTongGiaBan(), null, PhuongThucThanhToan.VNPAY);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public PaymentCallbackResponse handleCallback(Map<String, String> params) {
         String reference = params.getOrDefault("vnp_TxnRef", "");
         if (reference.startsWith(SIMULATION_PREFIX)) {
-            if (!paymentProperties.getVnpay().isSimulationEnabled()
-                    || !signatureMatches(simulationToken(requireSecret(), reference), params.get("vnp_SimToken"))) {
-                throw invalidSignature();
-            }
-            ThanhToan payment = lockPayment(reference);
-            if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY) {
-                DatCho booking = payment.getDatCho();
-                if (booking.getTrangThai() != TrangThaiDatCho.CHO_THANH_TOAN) {
-                    throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_NOT_PAYABLE",
-                            "Đơn đặt chỗ không còn chờ thanh toán.");
-                }
-                giuChoService.kiemTraConHan(booking);
-                recordResult(payment, true, "SIM-" + reference, "Thanh toán VNPay mô phỏng thành công");
-            }
+            verifySimulation(reference, params);
+            ThanhToan payment = findVnPayPayment(reference);
+            DatChoService.kiemTraChuDon(payment.getDatCho());
             return toResponse(payment);
         }
 
         verifyGatewaySignature(params);
-        ThanhToan payment = thanhToanRepository.findByMaGiaoDich(reference)
-                .filter(t -> t.getPhuongThuc() == PhuongThucThanhToan.VNPAY)
-                .orElseThrow(VnPayService::paymentNotFound);
+        ThanhToan payment = findVnPayPayment(reference);
         verifyAmount(payment, params.get("vnp_Amount"));
         return toResponse(payment);
+    }
+
+    @Transactional
+    public PaymentCallbackResponse confirmSimulation(Map<String, String> params) {
+        String reference = params.getOrDefault("vnp_TxnRef", "");
+        verifySimulation(reference, params);
+        ThanhToan payment = lockPayment(reference);
+        DatCho booking = payment.getDatCho();
+        DatChoService.kiemTraChuDon(booking);
+        if (payment.getTrangThai() == TrangThaiThanhToan.CHO_XU_LY) {
+            if (booking.getTrangThai() != TrangThaiDatCho.CHO_THANH_TOAN) {
+                throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_NOT_PAYABLE",
+                        "Đơn đặt chỗ không còn chờ thanh toán.");
+            }
+            giuChoService.kiemTraConHan(booking);
+            if (!thanhToanRepository.findBlockingPayments(booking.getId()).isEmpty()) {
+                throw DoiSoatThanhToanService.paymentInProgress();
+            }
+            List<VeMayBay> tickets = veMayBayRepository.findAllForUpdate(booking.getId());
+            giuChoService.kiemTraChuyenBayConMo(tickets);
+            VeMayBayService.kiemTraTongTienSauHuy(booking, tickets);
+            DoiSoatThanhToanService.ghiNhanTienDaThu(payment, tickets, "SIM-" + reference,
+                    "Thanh toán VNPay mô phỏng thành công");
+        }
+        return toResponse(payment);
+    }
+
+    private ThanhToan findVnPayPayment(String reference) {
+        return thanhToanRepository.findByMaGiaoDich(reference)
+                .filter(t -> t.getPhuongThuc() == PhuongThucThanhToan.VNPAY)
+                .orElseThrow(VnPayService::paymentNotFound);
+    }
+
+    private void verifySimulation(String reference, Map<String, String> params) {
+        if (!reference.startsWith(SIMULATION_PREFIX) || !paymentProperties.getVnpay().isSimulationEnabled()
+                || !signatureMatches(simulationToken(requireSecret(), reference), params.get("vnp_SimToken"))) {
+            throw invalidSignature();
+        }
     }
 
     @Transactional

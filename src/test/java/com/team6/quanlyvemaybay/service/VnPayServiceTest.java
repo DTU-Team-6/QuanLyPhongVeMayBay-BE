@@ -25,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -101,6 +103,7 @@ class VnPayServiceTest {
         String reference = checkout.maGiaoDich();
         ThanhToan payment = new ThanhToan(reference, booking, PhuongThucThanhToan.VNPAY,
                 booking.getTongGiaBan(), TrangThaiThanhToan.CHO_XU_LY);
+        when(payments.findByMaGiaoDich(reference)).thenReturn(Optional.of(payment));
         stubPaymentLock(booking, payment);
         doThrow(new BusinessException(org.springframework.http.HttpStatus.CONFLICT, "BOOKING_EXPIRED", "Đơn đã hết hạn"))
                 .when(giuChoService).kiemTraConHan(booking);
@@ -110,8 +113,17 @@ class VnPayServiceTest {
             query.put(pair[0], pair[1]);
         }
 
-        assertThatThrownBy(() -> service.handleCallback(query)).isInstanceOfSatisfying(BusinessException.class,
-                error -> assertThat(error.getCode()).isEqualTo("BOOKING_EXPIRED"));
+        Jwt jwt = Jwt.withTokenValue("test").header("alg", "none").subject("1").claim("role", "ADMIN").build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        try {
+            assertThat(service.handleCallback(query).trangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
+            verifyNoInteractions(bookings, tickets);
+            assertThatThrownBy(() -> service.confirmSimulation(query)).isInstanceOfSatisfying(BusinessException.class,
+                    error -> assertThat(error.getCode()).isEqualTo("BOOKING_EXPIRED"));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
         assertThat(payment.getTrangThai()).isEqualTo(TrangThaiThanhToan.CHO_XU_LY);
         verifyNoInteractions(tickets);
     }
