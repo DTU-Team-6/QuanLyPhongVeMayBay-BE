@@ -15,6 +15,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 
 import java.time.Instant;
@@ -56,6 +58,33 @@ class OAuthLoginHandlerTest {
     }
 
     @Test
+    void googleCapCookieKhiEmailDaXacMinh() throws Exception {
+        NguoiDung user = new NguoiDung();
+        user.setId(42L);
+        when(accountService.xacThuc("google", "123", "test@example.com", "Tên")).thenReturn(user);
+        when(jwtTokenService.createAccessToken(user)).thenReturn("access-value");
+        when(phienLamMoiService.tao(42L, false))
+                .thenReturn(new PhienLamMoiService.KetQua("refresh-value", null, Instant.now(), false));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        handler.success().onAuthenticationSuccess(new MockHttpServletRequest(), response, google(true));
+
+        assertEquals("http://localhost:5173/auth/callback", response.getRedirectedUrl());
+        assertEquals(2, response.getHeaders("Set-Cookie").size());
+    }
+
+    @Test
+    void googleKhongCapCookieKhiEmailChuaXacMinh() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        handler.success().onAuthenticationSuccess(new MockHttpServletRequest(), response, google(false));
+
+        assertEquals("http://localhost:5173/auth/callback?error=OAUTH_PROFILE_INVALID", response.getRedirectedUrl());
+        assertTrue(response.getHeaders("Set-Cookie").isEmpty());
+        verifyNoInteractions(accountService, phienLamMoiService, jwtTokenService);
+    }
+
+    @Test
     void emailTrungBaoLoiKhongCapCookie() throws Exception {
         when(accountService.xacThuc("facebook", "123", "test@example.com", "Tên"))
                 .thenThrow(new BusinessException(HttpStatus.CONFLICT, "EMAIL_ALREADY_REGISTERED", "trùng"));
@@ -70,5 +99,13 @@ class OAuthLoginHandlerTest {
         var principal = new DefaultOAuth2User(AuthorityUtils.createAuthorityList("ROLE_USER"),
                 Map.of("id", "123", "email", "test@example.com", "name", "Tên"), "id");
         return new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "facebook");
+    }
+
+    private OAuth2AuthenticationToken google(boolean emailVerified) {
+        Instant now = Instant.now();
+        OidcIdToken idToken = new OidcIdToken("id-token", now, now.plusSeconds(30),
+                Map.of("sub", "123", "email", "test@example.com", "email_verified", emailVerified, "name", "Tên"));
+        var principal = new DefaultOidcUser(AuthorityUtils.createAuthorityList("ROLE_USER"), idToken);
+        return new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "google");
     }
 }

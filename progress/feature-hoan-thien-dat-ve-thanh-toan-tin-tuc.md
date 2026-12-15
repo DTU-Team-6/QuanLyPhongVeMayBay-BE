@@ -135,3 +135,8 @@
 
 - API lịch sử hỗ trợ `chiConHanGiuCho=true` để lấy đơn chờ thanh toán còn hạn trước khi phân trang. Lịch sử mặc định tiếp tục trả các trạng thái theo bộ lọc hiện có.
 - Build đạt 245/245 bài kiểm thử trên MariaDB. Trình duyệt kiểm tra màn hình thanh toán chỉ hiện đơn còn hạn và lịch sử vẫn giữ các đơn cũ.
+
+### Kiểm tra callback Google OAuth
+
+- Đặt SameSite=Lax rõ ràng cho cookie phiên OAuth. Callback báo riêng khi phiên OAuth hết hạn hoặc người dùng hủy. Nhật ký chỉ ghi mã lỗi và loại lỗi.
+- Đạt 247/247 bài kiểm thử. Backend cổng 8080 chuyển đúng đến Google và trả cookie phiên HttpOnly với SameSite=Lax. Chờ xác nhận lần đăng nhập bằng tài khoản Google thật.
