@@ -205,6 +205,37 @@ class DatChoServiceTest {
     }
 
     @Test
+    void datKhuHoiThanhToanChungTaoMotDonVaHaiVeChoMotHanhKhach() {
+        signIn(1L, "KHACH_HANG");
+        when(accounts.findForUpdate(1L)).thenReturn(Optional.of(new NguoiDung()));
+        when(fares.findById(72L)).thenReturn(Optional.of(fare(72L, "HAN", "SGN", 1)));
+        when(fares.findById(71L)).thenReturn(Optional.of(fare(71L, "SGN", "HAN", 2)));
+        when(fares.reserveSeats(71L, 1)).thenReturn(1);
+        when(fares.reserveSeats(72L, 1)).thenReturn(1);
+        when(bookings.save(any())).thenAnswer(invocation -> {
+            DatCho booking = invocation.getArgument(0);
+            booking.setId(3L);
+            return booking;
+        });
+        when(passengers.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var request = new RoundTripBookingRequest(bookingRequest(72L), 71L, UUID.randomUUID());
+        var response = service.createCombinedRoundTrip(request);
+
+        var booking = ArgumentCaptor.forClass(DatCho.class);
+        var ticket = ArgumentCaptor.forClass(com.team6.quanlyvemaybay.entity.VeMayBay.class);
+        verify(bookings).save(booking.capture());
+        verify(passengers).save(any());
+        verify(tickets, times(2)).save(ticket.capture());
+        assertThat(booking.getValue().getLoaiChuyenBay().name()).isEqualTo("KHU_HOI");
+        assertThat(ticket.getAllValues()).extracting(ve -> ve.getChieuBay().name())
+                .containsExactly("CHIEU_DI", "CHIEU_VE");
+        assertThat(ticket.getAllValues()).allMatch(ve -> ve.getDatCho() == booking.getValue());
+        assertThat(response.tongGiaBan()).isEqualByComparingTo("1430000");
+        assertThat(response.soHanhKhach()).isEqualTo(1);
+    }
+
+    @Test
     void quayLuiGiaoDichKhiChieuVeHetCho() {
         signIn(1L, "KHACH_HANG");
         when(accounts.findForUpdate(1L)).thenReturn(Optional.of(new NguoiDung()));

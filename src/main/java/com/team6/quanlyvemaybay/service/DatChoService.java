@@ -13,6 +13,7 @@ import com.team6.quanlyvemaybay.entity.HanhKhach;
 import com.team6.quanlyvemaybay.entity.VeMayBay;
 import com.team6.quanlyvemaybay.entity.enums.ChieuBay;
 import com.team6.quanlyvemaybay.entity.enums.LoaiHanhKhach;
+import com.team6.quanlyvemaybay.entity.enums.LoaiChuyenBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiChuyenBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiHang;
@@ -142,14 +143,7 @@ public class DatChoService {
         }
         HangVeChuyenBay outboundFare = timHangVe(outbound.hangVeId());
         HangVeChuyenBay inboundFare = timHangVe(request.hangVeChieuVeId());
-        ChuyenBay outboundFlight = outboundFare.getChuyenBay();
-        ChuyenBay inboundFlight = inboundFare.getChuyenBay();
-        if (!outboundFlight.getSanBayDi().getMaSanBay().equals(inboundFlight.getSanBayDen().getMaSanBay())
-                || !outboundFlight.getSanBayDen().getMaSanBay().equals(inboundFlight.getSanBayDi().getMaSanBay())
-                || inboundFlight.getThoiGianKhoiHanh().isBefore(outboundFlight.getThoiGianHaCanh())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_ROUND_TRIP",
-                    "Chiều về phải đảo chiều hành trình và khởi hành sau khi chuyến đi hạ cánh.");
-        }
+        kiemTraChangKhuHoi(outboundFare, inboundFare);
         BookingRequest inbound = new BookingRequest(inboundFare.getId(), outbound.emailNguoiDat(), outbound.soDienThoaiNguoiDat(),
                 outbound.hoTenNguoiDat(), outbound.soNguoiLon(), outbound.soTreEm(), outbound.soEmBe(), outbound.hanhKhach());
 
@@ -161,6 +155,43 @@ public class DatChoService {
         }
         BookingResponse bookedInbound = taoDon(inbound, inboundFare, createdAt, maVe);
         return new RoundTripBookingResponse(taoDon(outbound, outboundFare, createdAt, maDi), bookedInbound);
+    }
+
+    @Transactional
+    public BookingResponse createCombinedRoundTrip(RoundTripBookingRequest request) {
+        BookingRequest outbound = request.chieuDi();
+        Jwt jwt = jwtHienTai();
+        Long accountId = khoaTaiKhoanDatCho(jwt);
+        String code = taoMaTuYeuCau(accountId + ":" + request.maYeuCau() + ":DI");
+        DatCho existing = datChoRepo.findByMaDatCho(code).orElse(null);
+        if (existing != null) {
+            if (!cungNguoiDat(existing, accountId, jwt.getClaimAsString("role"))
+                    || existing.getLoaiChuyenBay() != LoaiChuyenBay.KHU_HOI
+                    || !trungNoiDungDatCho(existing, outbound)
+                    || !veMayBayRepo.existsByDatChoIdAndHangVeIdAndChieuBay(
+                            existing.getId(), outbound.hangVeId(), ChieuBay.CHIEU_DI)
+                    || !veMayBayRepo.existsByDatChoIdAndHangVeIdAndChieuBay(
+                            existing.getId(), request.hangVeChieuVeId(), ChieuBay.CHIEU_VE)) {
+                throw trungMaYeuCau();
+            }
+            return phanHoiDatCho(existing, outbound.hanhKhach().size());
+        }
+
+        HangVeChuyenBay outboundFare = timHangVe(outbound.hangVeId());
+        HangVeChuyenBay inboundFare = timHangVe(request.hangVeChieuVeId());
+        kiemTraChangKhuHoi(outboundFare, inboundFare);
+        return taoDon(outbound, outboundFare, inboundFare, giuChoService.gioHienTai().withNano(0), code);
+    }
+
+    private static void kiemTraChangKhuHoi(HangVeChuyenBay outboundFare, HangVeChuyenBay inboundFare) {
+        ChuyenBay outboundFlight = outboundFare.getChuyenBay();
+        ChuyenBay inboundFlight = inboundFare.getChuyenBay();
+        if (!outboundFlight.getSanBayDi().getMaSanBay().equals(inboundFlight.getSanBayDen().getMaSanBay())
+                || !outboundFlight.getSanBayDen().getMaSanBay().equals(inboundFlight.getSanBayDi().getMaSanBay())
+                || inboundFlight.getThoiGianKhoiHanh().isBefore(outboundFlight.getThoiGianHaCanh())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_ROUND_TRIP",
+                    "Chiều về phải đảo chiều hành trình và khởi hành sau khi chuyến đi hạ cánh.");
+        }
     }
 
     private Long khoaTaiKhoanDatCho(Jwt jwt) {
@@ -200,9 +231,10 @@ public class DatChoService {
     }
 
     private BookingResponse taoDon(BookingRequest req, HangVeChuyenBay hv, LocalDateTime createdAt, String maDatCho) {
-        DatCho dc = new DatCho();
-        ganChuDonVaNhanVien(dc);
+        return taoDon(req, hv, null, createdAt, maDatCho);
+    }
 
+    private void kiemTraDieuKienDatVe(BookingRequest req, HangVeChuyenBay hv) {
         if (hv.getChuyenBay().getTrangThai() == TrangThaiChuyenBay.DA_HUY) {
             throw new BusinessException(HttpStatus.CONFLICT, "CHUYEN_BAY_DA_HUY", "Chuyến bay đã bị hủy");
         }
@@ -291,16 +323,35 @@ public class DatChoService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PASSENGER_DATA", "Thông tin danh sách hành khách không hợp lệ", errors);
         }
 
-        int seatsToReserve = (int) (countNguoiLon + countTreEm);
-        if (hangVeRepo.reserveSeats(hv.getId(), seatsToReserve) == 0) {
-            throw new BusinessException(HttpStatus.CONFLICT, "HET_CHO", "Chuyến bay không đủ chỗ");
+    }
+
+    private BookingResponse taoDon(BookingRequest req, HangVeChuyenBay hv, HangVeChuyenBay hvVe,
+                                   LocalDateTime createdAt, String maDatCho) {
+        DatCho dc = new DatCho();
+        ganChuDonVaNhanVien(dc);
+        kiemTraDieuKienDatVe(req, hv);
+        int seatsToReserve = req.soNguoiLon() + req.soTreEm();
+        if (hvVe == null) {
+            giuGhe(hv, seatsToReserve);
+        } else {
+            kiemTraDieuKienDatVe(req, hvVe);
+            dc.setLoaiChuyenBay(LoaiChuyenBay.KHU_HOI);
+            // Hai lượt đặt cùng giữ chỗ theo thứ tự ID của hạng vé.
+            if (hv.getId() < hvVe.getId()) {
+                giuGhe(hv, seatsToReserve);
+                giuGhe(hvVe, seatsToReserve);
+            } else {
+                giuGhe(hvVe, seatsToReserve);
+                giuGhe(hv, seatsToReserve);
+            }
         }
 
-        BigDecimal fareWithFee = hv.getGiaBan().add(hv.getThuePhi());
-        BigDecimal tongGiaBan = fareWithFee.multiply(BigDecimal.valueOf(seatsToReserve));
-        BigDecimal tongGiaGoc = hv.getGiaGoc() != null
-                ? hv.getGiaGoc().multiply(BigDecimal.valueOf(seatsToReserve))
-                : BigDecimal.ZERO;
+        BigDecimal giaBan = hv.getGiaBan().add(hv.getThuePhi());
+        BigDecimal giaGoc = giaGoc(hv);
+        if (hvVe != null) {
+            giaBan = giaBan.add(hvVe.getGiaBan()).add(hvVe.getThuePhi());
+            giaGoc = giaGoc.add(giaGoc(hvVe));
+        }
 
         dc.setMaDatCho(maDatCho);
         dc.setEmailNguoiDat(req.emailNguoiDat());
@@ -308,10 +359,10 @@ public class DatChoService {
         dc.setHoTenNguoiDat(req.hoTenNguoiDat());
         dc.setSoNguoiLon(req.soNguoiLon());
         dc.setSoTreEm(req.soTreEm());
-        dc.setSoEmBe(effectiveSoEmBe);
+        dc.setSoEmBe(req.getEffectiveSoEmBe());
         dc.setNgayDat(createdAt);
-        dc.setTongGiaGoc(tongGiaGoc);
-        dc.setTongGiaBan(tongGiaBan);
+        dc.setTongGiaGoc(giaGoc.multiply(BigDecimal.valueOf(seatsToReserve)));
+        dc.setTongGiaBan(giaBan.multiply(BigDecimal.valueOf(seatsToReserve)));
         dc.setTrangThai(TrangThaiDatCho.CHO_THANH_TOAN);
         dc = datChoRepo.save(dc);
 
@@ -327,30 +378,47 @@ public class DatChoService {
             hk.setLoaiHanhKhach(p.loaiHanhKhach());
             hk = hanhKhachRepo.save(hk);
 
-            boolean isInfant = p.loaiHanhKhach() == LoaiHanhKhach.EM_BE;
-            BigDecimal veGiaGoc = isInfant ? BigDecimal.ZERO : (hv.getGiaGoc() != null ? hv.getGiaGoc() : BigDecimal.ZERO);
-            BigDecimal veGiaBan = isInfant ? BigDecimal.ZERO : hv.getGiaBan();
-            BigDecimal veThuePhi = isInfant ? BigDecimal.ZERO : hv.getThuePhi();
-
-            VeMayBay ve = new VeMayBay();
-            ve.setMaVe("VE" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase());
-            ve.setDatCho(dc);
-            ve.setHanhKhachId(hk.getId());
-            ve.setHoTenNguoiDi(hk.getHoTen());
-            ve.setEmailThanhToan(dc.getEmailNguoiDat());
-            ve.setHangVe(hv);
-            ve.setChieuBay(ChieuBay.CHIEU_DI);
-            ve.setGiaGoc(veGiaGoc);
-            ve.setGiaBan(veGiaBan);
-            ve.setThuePhi(veThuePhi);
-            ve.setCuocHanhLy(BigDecimal.ZERO);
-            ve.setTongGia(veGiaBan.add(veThuePhi));
-            ve.setDaInVe(false);
-            ve.setTrangThai(TrangThaiVe.CHO_THANH_TOAN);
-            veMayBayRepo.save(ve);
+            taoVe(dc, hk, hv, ChieuBay.CHIEU_DI);
+            if (hvVe != null) {
+                taoVe(dc, hk, hvVe, ChieuBay.CHIEU_VE);
+            }
         }
 
         return phanHoiDatCho(dc, req.hanhKhach().size());
+    }
+
+    private void giuGhe(HangVeChuyenBay hv, int soGhe) {
+        if (hangVeRepo.reserveSeats(hv.getId(), soGhe) == 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "HET_CHO", "Chuyến bay không đủ chỗ");
+        }
+    }
+
+    private static BigDecimal giaGoc(HangVeChuyenBay hv) {
+        return hv.getGiaGoc() == null ? BigDecimal.ZERO : hv.getGiaGoc();
+    }
+
+    private void taoVe(DatCho dc, HanhKhach hk, HangVeChuyenBay hv, ChieuBay chieuBay) {
+        boolean isInfant = hk.getLoaiHanhKhach() == LoaiHanhKhach.EM_BE;
+        BigDecimal veGiaGoc = isInfant ? BigDecimal.ZERO : giaGoc(hv);
+        BigDecimal veGiaBan = isInfant ? BigDecimal.ZERO : hv.getGiaBan();
+        BigDecimal veThuePhi = isInfant ? BigDecimal.ZERO : hv.getThuePhi();
+
+        VeMayBay ve = new VeMayBay();
+        ve.setMaVe("VE" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase());
+        ve.setDatCho(dc);
+        ve.setHanhKhachId(hk.getId());
+        ve.setHoTenNguoiDi(hk.getHoTen());
+        ve.setEmailThanhToan(dc.getEmailNguoiDat());
+        ve.setHangVe(hv);
+        ve.setChieuBay(chieuBay);
+        ve.setGiaGoc(veGiaGoc);
+        ve.setGiaBan(veGiaBan);
+        ve.setThuePhi(veThuePhi);
+        ve.setCuocHanhLy(BigDecimal.ZERO);
+        ve.setTongGia(veGiaBan.add(veThuePhi));
+        ve.setDaInVe(false);
+        ve.setTrangThai(TrangThaiVe.CHO_THANH_TOAN);
+        veMayBayRepo.save(ve);
     }
 
     private BookingResponse phanHoiDatCho(DatCho dc, int soHanhKhach) {

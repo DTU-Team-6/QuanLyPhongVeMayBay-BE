@@ -4,6 +4,7 @@ import com.team6.quanlyvemaybay.entity.VeMayBay;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import com.team6.quanlyvemaybay.entity.enums.ChieuBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiVe;
 import com.team6.quanlyvemaybay.repository.projection.AirlineAggregationRow;
@@ -90,6 +91,9 @@ public interface VeMayBayRepository extends JpaRepository<VeMayBay, Long> {
     List<VeMayBay> findByDatChoId(Long datChoId);
 
     boolean existsByDatChoIdAndHangVeId(Long datChoId, Long hangVeId);
+
+    boolean existsByDatChoIdAndHangVeIdAndChieuBay(Long datChoId, Long hangVeId,
+                                                   ChieuBay chieuBay);
 
     @Query(value = """
             select v from VeMayBay v

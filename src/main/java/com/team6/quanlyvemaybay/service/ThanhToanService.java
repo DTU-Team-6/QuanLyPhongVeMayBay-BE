@@ -7,6 +7,7 @@ import com.team6.quanlyvemaybay.dto.payment.TransactionHistoryDto;
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.ThanhToan;
 import com.team6.quanlyvemaybay.entity.VeMayBay;
+import com.team6.quanlyvemaybay.entity.enums.ChieuBay;
 import com.team6.quanlyvemaybay.entity.enums.LoaiChuyenBay;
 import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
@@ -136,7 +137,9 @@ public class ThanhToanService {
         LocalDate ngayBay = datCho.getNgayDat().toLocalDate();
 
         if (!veList.isEmpty()) {
-            VeMayBay veDau = veList.get(0);
+            VeMayBay veDau = veList.stream()
+                    .filter(ve -> ve.getChieuBay() == ChieuBay.CHIEU_DI)
+                    .findFirst().orElse(veList.getFirst());
             if (veDau.getHangVe() != null && veDau.getHangVe().getChuyenBay() != null) {
                 var cb = veDau.getHangVe().getChuyenBay();
                 String tenDi = cb.getSanBayDi() != null ? cb.getSanBayDi().getThanhPho() : "Điểm đi";

@@ -140,3 +140,8 @@
 
 - Đặt SameSite=Lax rõ ràng cho cookie phiên OAuth. Callback báo riêng khi phiên OAuth hết hạn hoặc người dùng hủy. Nhật ký chỉ ghi mã lỗi và loại lỗi.
 - Đạt 247/247 bài kiểm thử. Backend cổng 8080 chuyển đúng đến Google và trả cookie phiên HttpOnly với SameSite=Lax. Chờ xác nhận lần đăng nhập bằng tài khoản Google thật.
+
+### Thanh toán chung cho đơn khứ hồi mới
+
+- API mới tạo một mã khứ hồi với vé chiều đi và chiều về cho từng hành khách. Cả hai hạng vé được giữ trong cùng giao dịch và thứ tự khóa theo ID.
+- Trên MariaDB thử nghiệm, VNPay và PayPal mô phỏng đều thu tổng hai chiều trong một giao dịch. Gọi lại giữ ghế một lần và hủy trả ghế cả hai chiều.

@@ -38,4 +38,9 @@ public class DatChoController {
             @Valid @RequestBody RoundTripBookingRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(service.createRoundTrip(request), "Tạo đặt chỗ khứ hồi thành công"));
     }
+
+    @PostMapping("/khu-hoi/thanh-toan-chung")
+    public ApiResponse<BookingResponse> createCombinedRoundTrip(@Valid @RequestBody RoundTripBookingRequest request) {
+        return ApiResponse.ok(service.createCombinedRoundTrip(request), "Tạo đặt chỗ khứ hồi thành công");
+    }
 }
