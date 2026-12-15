@@ -183,7 +183,7 @@ public class DatChoService {
         return taoDon(outbound, outboundFare, inboundFare, giuChoService.gioHienTai().withNano(0), code);
     }
 
-    private static void kiemTraChangKhuHoi(HangVeChuyenBay outboundFare, HangVeChuyenBay inboundFare) {
+    static void kiemTraChangKhuHoi(HangVeChuyenBay outboundFare, HangVeChuyenBay inboundFare) {
         ChuyenBay outboundFlight = outboundFare.getChuyenBay();
         ChuyenBay inboundFlight = inboundFare.getChuyenBay();
         if (!outboundFlight.getSanBayDi().getMaSanBay().equals(inboundFlight.getSanBayDen().getMaSanBay())
@@ -421,7 +421,7 @@ public class DatChoService {
         veMayBayRepo.save(ve);
     }
 
-    private BookingResponse phanHoiDatCho(DatCho dc, int soHanhKhach) {
+    BookingResponse phanHoiDatCho(DatCho dc, int soHanhKhach) {
         return new BookingResponse(
                 dc.getId(),
                 dc.getMaDatCho(),

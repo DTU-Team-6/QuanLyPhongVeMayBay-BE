@@ -145,3 +145,4 @@
 
 - API mới tạo một mã khứ hồi với vé chiều đi và chiều về cho từng hành khách. Cả hai hạng vé được giữ trong cùng giao dịch và thứ tự khóa theo ID.
 - Trên MariaDB thử nghiệm, VNPay và PayPal mô phỏng đều thu tổng hai chiều trong một giao dịch. Gọi lại giữ ghế một lần và hủy trả ghế cả hai chiều.
+- Bổ sung thao tác gộp hai mã khứ hồi cũ còn hạn và chưa có giao dịch. Kiểm tra chủ đơn, hành trình và hành khách. MariaDB thử nghiệm xác nhận không giữ thêm ghế, thanh toán được bằng hai cổng mô phỏng và hủy trả ghế cả hai chiều. Build và 248 bài kiểm thử đạt.

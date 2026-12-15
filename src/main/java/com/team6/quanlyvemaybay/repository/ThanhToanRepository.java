@@ -22,6 +22,8 @@ public interface ThanhToanRepository extends JpaRepository<ThanhToan, Long>, Jpa
 
     List<ThanhToan> findByDatChoIdOrderByThoiGianThanhToanDesc(Long datChoId);
 
+    boolean existsByDatChoId(Long datChoId);
+
     interface PaymentReference {
         Long getId();
         Long getDatChoId();

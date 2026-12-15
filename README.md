@@ -15,6 +15,7 @@
 - Đơn giữ ghế trong 30 phút mặc định. Có thể cấu hình số phút bằng `BOOKING_HOLD_MINUTES`. Sau thời hạn, hệ thống trả ghế ở lượt quét kế tiếp nếu đơn còn chờ thanh toán và không có giao dịch chưa xác định kết quả.
 - `POST /api/v1/dat-cho/khu-hoi` tạo hai mã đặt chỗ trong một giao dịch database. Khi thử lại cùng lượt đặt, gửi cùng UUID `maYeuCau` và cùng thông tin để nhận lại hai mã cũ.
 - `POST /api/v1/dat-cho/khu-hoi/thanh-toan-chung` giữ ghế cả hai chiều và trả một mã khứ hồi. Thanh toán mã này bằng VNPay hoặc PayPal để ghi nhận kết quả cho vé cả hai chiều.
+- `POST /api/v1/dat-cho/khu-hoi/gop` nhận `donThuNhat` và `donThuHai` là hai ID đơn cũ cùng lượt đặt, còn hạn và chưa tạo giao dịch. API chuyển vé về sang mã chiều đi, giữ nguyên số ghế và trả tổng tiền hai chiều.
 - `POST /api/v1/dat-cho` chấp nhận UUID `maYeuCau` trong query string. Gửi lại cùng mã và nội dung để lấy đơn đã tạo. Nếu cùng mã nhưng nội dung đã đổi, API trả `BOOKING_REQUEST_CONFLICT`.
 - API đặt chỗ và lịch sử trả về `hetHanGiuCho` của đơn chờ thanh toán theo ISO 8601. Lịch sử trả thêm `thoiDiemMayChu` để tính thời gian giữ chỗ còn lại.
 - Khách hàng quản lý các đơn đã gắn với tài khoản của mình. Đơn vãng lai do phòng vé quản lý và vẫn tra cứu hành trình được qua luồng tra cứu mã đặt chỗ.

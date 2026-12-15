@@ -6,7 +6,10 @@ import com.team6.quanlyvemaybay.dto.booking.RoundTripBookingRequest;
 import com.team6.quanlyvemaybay.dto.booking.RoundTripBookingResponse;
 import com.team6.quanlyvemaybay.dto.common.ApiResponse;
 import com.team6.quanlyvemaybay.service.DatChoService;
+import com.team6.quanlyvemaybay.service.GopKhuHoiService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,9 +20,11 @@ import java.util.UUID;
 public class DatChoController {
 
     private final DatChoService service;
+    private final GopKhuHoiService gopKhuHoiService;
 
-    public DatChoController(DatChoService service) {
+    public DatChoController(DatChoService service, GopKhuHoiService gopKhuHoiService) {
         this.service = service;
+        this.gopKhuHoiService = gopKhuHoiService;
     }
 
     @PostMapping
@@ -42,5 +47,13 @@ public class DatChoController {
     @PostMapping("/khu-hoi/thanh-toan-chung")
     public ApiResponse<BookingResponse> createCombinedRoundTrip(@Valid @RequestBody RoundTripBookingRequest request) {
         return ApiResponse.ok(service.createCombinedRoundTrip(request), "Tạo đặt chỗ khứ hồi thành công");
+    }
+
+    public record GopKhuHoiRequest(@NotNull @Positive Long donThuNhat, @NotNull @Positive Long donThuHai) {}
+
+    @PostMapping("/khu-hoi/gop")
+    public ApiResponse<BookingResponse> mergeRoundTrip(@Valid @RequestBody GopKhuHoiRequest request) {
+        return ApiResponse.ok(gopKhuHoiService.gopKhuHoi(request.donThuNhat(), request.donThuHai()),
+                "Đã gộp hai chiều vào một mã đặt chỗ");
     }
 }
