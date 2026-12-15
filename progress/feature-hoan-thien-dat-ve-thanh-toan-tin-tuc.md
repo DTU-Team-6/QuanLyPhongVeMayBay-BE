@@ -151,3 +151,9 @@
 
 - Callback GET chỉ đọc trạng thái. Xác nhận mô phỏng dùng POST có CSRF, kiểm tra chủ đơn và hạn giữ chỗ. Luồng VNPay kết nối cổng vẫn ghi nhận theo IPN.
 - Thử trên MariaDB với đơn khứ hồi. Mở lại đường dẫn vẫn chờ thanh toán, xác nhận hai lần chỉ ghi nhận một giao dịch.
+
+### Quyền thêm điểm đến và xuất báo cáo Excel
+
+- API thêm điểm đến chỉ nhận vai trò ADMIN. Danh mục vẫn mở cho khách.
+- Xuất tệp Excel có sheet báo cáo và sheet đối chiếu tùy chọn, dùng cùng nguồn số liệu báo cáo.
+- Đạt 250 bài kiểm thử trên MariaDB thử nghiệm. Kiểm tra API với ba vai trò và mở tệp Excel để đối chiếu ngày, doanh thu. Backend local cổng 8080 đã chạy với bản mới.

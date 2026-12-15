@@ -92,8 +92,8 @@ public class SecurityConfig {
                                 "/api/v1/tin-tuc", "/api/v1/tin-tuc/**",
                                 "/api/v1/khach-hang", "/api/v1/khach-hang/**")
                         .hasAnyRole("ADMIN", "NHAN_VIEN")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/destinations/**")
-                        .hasAnyRole("ADMIN", "NHAN_VIEN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/destinations", "/api/v1/destinations/**")
+                        .hasRole("ADMIN")
                         .requestMatchers("/api/v1/dat-cho", "/api/v1/dat-cho/**")
                         .hasAnyRole("ADMIN", "NHAN_VIEN", "KHACH_HANG")
                         .requestMatchers("/api/v1/chat/**")

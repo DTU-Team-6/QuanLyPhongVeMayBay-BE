@@ -4,11 +4,15 @@ import com.team6.quanlyvemaybay.dto.common.ApiResponse;
 import com.team6.quanlyvemaybay.dto.report.ReportFilterRequest;
 import com.team6.quanlyvemaybay.dto.report.ReportResponse;
 import com.team6.quanlyvemaybay.service.BaoCaoService;
+import com.team6.quanlyvemaybay.service.BaoCaoExcel;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +32,19 @@ public class BaoCaoController {
 
     public BaoCaoController(BaoCaoService baoCaoService) {
         this.baoCaoService = baoCaoService;
+    }
+
+    public record ExcelRequest(@NotNull @Valid ReportFilterRequest current, @Valid ReportFilterRequest comparison) {}
+
+    @PostMapping(value = "/excel", produces = BaoCaoExcel.MIME)
+    public ResponseEntity<byte[]> exportExcel(@Valid @RequestBody ExcelRequest request) {
+        ReportResponse report = baoCaoService.generateReport(request.current());
+        ReportResponse comparison = request.comparison() == null ? null : baoCaoService.generateReport(request.comparison());
+        String filename = "bao-cao-" + report.startDate() + "-" + report.endDate() + ".xlsx";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType(BaoCaoExcel.MIME))
+                .body(BaoCaoExcel.taoTep(report, comparison));
     }
 
     @Operation(

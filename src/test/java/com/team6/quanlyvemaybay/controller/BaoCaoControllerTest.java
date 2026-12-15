@@ -18,9 +18,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.zip.ZipInputStream;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +49,38 @@ class BaoCaoControllerTest {
 
     @MockitoBean
     private BaoCaoService baoCaoService;
+
+    @Test
+    void exportExcelContainsIndependentPeriodsAndNumericCells() throws Exception {
+        when(baoCaoService.generateReport(any())).thenAnswer(invocation -> {
+            com.team6.quanlyvemaybay.dto.report.ReportFilterRequest filter = invocation.getArgument(0);
+            BigDecimal revenue = filter.getStartDate().getDayOfMonth() == 1 ? new BigDecimal("1200000") : new BigDecimal("750000");
+            var item = new ReportItemDto("VN", "=Hãng & Vé", 1, 1, BigDecimal.ZERO, revenue, revenue);
+            return new ReportResponse(filter.getStartDate(), filter.getEndDate(), filter.getReportType(), filter.getGroupBy(),
+                    TrangThaiDatCho.DA_THANH_TOAN, "VND", new ReportSummaryDto(1, 1, BigDecimal.ZERO, revenue, revenue),
+                    List.of(item));
+        });
+
+        byte[] workbook = mockMvc.perform(post("/api/v1/reports/excel")
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"current":{"startDate":"2026-12-01","endDate":"2026-12-07","reportType":"THEO_HANG"},
+                                 "comparison":{"startDate":"2026-11-12","endDate":"2026-11-16","reportType":"THEO_HANG"}}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andReturn().getResponse().getContentAsByteArray();
+        var entries = new HashMap<String, String>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(workbook))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                entries.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        assertThat(entries.get("xl/workbook.xml")).contains("Đối chiếu");
+        assertThat(entries.get("xl/worksheets/sheet1.xml"))
+                .contains("2026-12-01", "<v>1200000</v>", "t=\"inlineStr\"><is><t>=Hãng &amp; Vé")
+                .doesNotContain("<f>");
+        assertThat(entries.get("xl/worksheets/sheet2.xml")).contains("2026-11-12", "<v>750000</v>");
+    }
 
     @Test
     void createReport_shouldReturnStandardReportResponse() throws Exception {
