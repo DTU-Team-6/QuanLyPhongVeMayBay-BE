@@ -277,6 +277,34 @@ class AuthSecurityTest {
     }
 
     @Test
+    void loginAcceptsLegacyEmailWithoutFormatValidation() throws Exception {
+        when(authService.login(any())).thenReturn(new AuthService.LoginResult(
+                new AuthUserResponse(42L, "legacy", "Nguyễn Văn A", VaiTro.KHACH_HANG),
+                new PhienLamMoiService.KetQua("refresh-token", "access-token",
+                        java.time.Instant.parse("2030-01-01T00:00:00Z"), false)));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"legacy\",\"password\":\"password-123\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void loginStillRejectsBlankOrOverlongEmail() throws Exception {
+        for (String email : new String[] {" ", "a".repeat(101)}) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + email + "\",\"password\":\"password-123\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(authService);
+    }
+
+    @Test
     void customerTokenCannotAccessStaffReports() throws Exception {
         when(jwtDecoder.decode("customer-token")).thenReturn(Jwt.withTokenValue("customer-token")
                 .header("alg", "HS256")
