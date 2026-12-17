@@ -26,7 +26,9 @@ public record UpdatePersonalInfoRequest(
         @Size(max = 255, message = "Địa chỉ không vượt quá 255 ký tự")
         String diaChi,
 
-        @Size(max = 20, message = "Số giấy tờ không vượt quá 20 ký tự")
+        @Size(max = 20, message = "CCCD / Hộ chiếu không vượt quá 20 ký tự")
+        @Pattern(regexp = "^\\s*(?:[A-Za-z0-9]{6,20})?\\s*$",
+                message = "CCCD / Hộ chiếu gồm 6–20 chữ và số, không có khoảng trắng hay ký tự đặc biệt")
         String cmndPassport,
 
         @Pattern(regexp = ".*\\S.*", message = "Quốc tịch không được để trống")

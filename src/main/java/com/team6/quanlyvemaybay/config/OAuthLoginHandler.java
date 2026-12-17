@@ -2,7 +2,6 @@ package com.team6.quanlyvemaybay.config;
 
 import com.team6.quanlyvemaybay.entity.NguoiDung;
 import com.team6.quanlyvemaybay.exception.BusinessException;
-import com.team6.quanlyvemaybay.service.JwtTokenService;
 import com.team6.quanlyvemaybay.service.OAuthAccountService;
 import com.team6.quanlyvemaybay.service.PhienLamMoiService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,17 +25,14 @@ import java.util.Set;
 @ConditionalOnProperty(name = "app.oauth2.enabled", havingValue = "true")
 public class OAuthLoginHandler {
     private final OAuthAccountService accountService;
-    private final JwtTokenService jwtTokenService;
     private final PhienLamMoiService phienLamMoiService;
     private final boolean cookieSecure;
     private final String frontendUrl;
 
-    public OAuthLoginHandler(OAuthAccountService accountService, JwtTokenService jwtTokenService,
-            PhienLamMoiService phienLamMoiService,
+    public OAuthLoginHandler(OAuthAccountService accountService, PhienLamMoiService phienLamMoiService,
             @Value("${app.auth.cookie-secure:false}") boolean cookieSecure,
             @Value("${app.frontend-url}") String frontendUrl) {
         this.accountService = accountService;
-        this.jwtTokenService = jwtTokenService;
         this.phienLamMoiService = phienLamMoiService;
         this.cookieSecure = cookieSecure;
         this.frontendUrl = frontendUrl.split(",")[0].trim();
@@ -63,9 +59,8 @@ public class OAuthLoginHandler {
             }
             NguoiDung user = accountService.xacThuc(provider, principal.getName(),
                     principal.getAttribute("email"), principal.getAttribute("name"));
-            String accessToken = jwtTokenService.createAccessToken(user);
             PhienLamMoiService.KetQua session = phienLamMoiService.tao(user.getId(), false);
-            response.addHeader(HttpHeaders.SET_COOKIE, cookie("access_token", accessToken).toString());
+            response.addHeader(HttpHeaders.SET_COOKIE, cookie("access_token", session.accessToken()).toString());
             response.addHeader(HttpHeaders.SET_COOKIE, cookie("refresh_token", session.refreshToken()).toString());
             redirect(response, null);
         } catch (BusinessException error) {

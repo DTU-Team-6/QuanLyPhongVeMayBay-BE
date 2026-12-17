@@ -27,6 +27,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,8 +42,6 @@ class AuthServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
     @Mock
-    private JwtTokenService jwtTokenService;
-    @Mock
     private PhienLamMoiService phienLamMoiService;
     @Mock
     private XacThucTokenRepository xacThucTokenRepository;
@@ -55,7 +54,6 @@ class AuthServiceTest {
                 nguoiDungRepository,
                 khachHangRepository,
                 passwordEncoder,
-                jwtTokenService,
                 phienLamMoiService,
                 xacThucTokenRepository
         );
@@ -67,7 +65,7 @@ class AuthServiceTest {
                 "  User@Example.com ",
                 "password-123",
                 " Nguyễn Văn A ",
-                null,
+                "+84 901 234 567",
                 null,
                 null,
                 " 012345678901 ",
@@ -93,6 +91,7 @@ class AuthServiceTest {
         assertEquals("user@example.com", saved.getTaiKhoanEmail());
         assertEquals("bcrypt-hash", saved.getMatKhau());
         assertEquals("Nguyễn Văn A", saved.getHoTen());
+        assertEquals("+84901234567", saved.getSoDienThoai());
         assertEquals(GioiTinh.Khac, saved.getGioiTinh());
         assertEquals(VaiTro.KHACH_HANG, saved.getVaiTro());
         assertEquals(Byte.valueOf((byte) 1), saved.getTrangThai());
@@ -141,28 +140,31 @@ class AuthServiceTest {
         );
 
         assertEquals("PASSWORD_TOO_LONG", exception.getCode());
-        verify(nguoiDungRepository, never()).findByTaiKhoanEmailIgnoreCase(any());
+        verify(nguoiDungRepository, never()).findIdByEmailIgnoreCase(any());
     }
 
     @Test
     void loginReturnsUserAndAccessTokenWhenCredentialsAreValid() {
         NguoiDung user = activeUser();
-        when(nguoiDungRepository.findByTaiKhoanEmailIgnoreCase("user@example.com"))
-                .thenReturn(Optional.of(user));
+        when(nguoiDungRepository.findIdByEmailIgnoreCase("user@example.com")).thenReturn(Optional.of(42L));
+        when(nguoiDungRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("password-123", "bcrypt-hash")).thenReturn(true);
-        when(jwtTokenService.createAccessToken(user)).thenReturn("signed-access-token");
+        var phien = new PhienLamMoiService.KetQua("refresh-token", "signed-access-token",
+                java.time.Instant.parse("2030-01-01T00:00:00Z"), false);
+        when(phienLamMoiService.tao(42L, false)).thenReturn(phien);
 
         AuthService.LoginResult result = authService.login(new LoginRequest(" User@Example.com ", "password-123"));
 
         assertEquals("user@example.com", result.user().email());
-        assertEquals("signed-access-token", result.accessToken());
+        assertEquals(phien, result.phien());
+        verify(phienLamMoiService).tao(42L, false);
     }
 
     @Test
     void loginUsesGenericErrorWhenPasswordDoesNotMatch() {
         NguoiDung user = activeUser();
-        when(nguoiDungRepository.findByTaiKhoanEmailIgnoreCase("user@example.com"))
-                .thenReturn(Optional.of(user));
+        when(nguoiDungRepository.findIdByEmailIgnoreCase("user@example.com")).thenReturn(Optional.of(42L));
+        when(nguoiDungRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("wrong-password", "bcrypt-hash")).thenReturn(false);
 
         BusinessException exception = assertThrows(
@@ -175,6 +177,20 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginRejectsEmailChangedBeforeUserLock() {
+        NguoiDung user = activeUser();
+        user.setTaiKhoanEmail("new@example.com");
+        when(nguoiDungRepository.findIdByEmailIgnoreCase("user@example.com")).thenReturn(Optional.of(42L));
+        when(nguoiDungRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> authService.login(new LoginRequest("user@example.com", "password-123")));
+
+        assertEquals("INVALID_CREDENTIALS", exception.getCode());
+        verify(phienLamMoiService, never()).tao(any(), anyBoolean());
+    }
+
+    @Test
     void updatePersonalInfoChangesOnlyEditableProfileFields() {
         NguoiDung user = activeUser();
         KhachHang customer = new KhachHang();
@@ -184,7 +200,7 @@ class AuthServiceTest {
 
         var result = authService.updatePersonalInfo(42L, new UpdatePersonalInfoRequest(
                 "  Nguyễn Văn B  ",
-                "+84901234567",
+                "+84 901 234 567",
                 java.time.LocalDate.of(1995, 4, 20),
                 GioiTinh.Nam,
                 "  Đà Nẵng  ",

@@ -41,8 +41,9 @@ class PhienLamMoiServiceTest {
         PhienLamMoi old = new PhienLamMoi(42L, "family", "hash", NOW.plusSeconds(60), true);
         NguoiDung user = new NguoiDung();
         user.setId(42L);
+        when(repository.findNguoiDungIdByTokenHash(anyString())).thenReturn(Optional.of(42L));
         when(repository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.of(old));
-        when(nguoiDungRepository.findById(42L)).thenReturn(Optional.of(user));
+        when(nguoiDungRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
         when(jwtTokenService.createAccessToken(user)).thenReturn("access");
 
         var result = service.lamMoi(TOKEN);
@@ -61,6 +62,8 @@ class PhienLamMoiServiceTest {
     void reuseRevokesTheEntireTokenFamily() {
         PhienLamMoi used = new PhienLamMoi(42L, "family", "hash", NOW.plusSeconds(60), true);
         used.danhDauDaSuDung();
+        when(repository.findNguoiDungIdByTokenHash(anyString())).thenReturn(Optional.of(42L));
+        when(nguoiDungRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(new NguoiDung()));
         when(repository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.of(used));
 
         BusinessException error = assertThrows(BusinessException.class, () -> service.lamMoi(TOKEN));
@@ -73,10 +76,23 @@ class PhienLamMoiServiceTest {
     @Test
     void expiredOrMalformedRefreshTokenIsRejected() {
         PhienLamMoi expired = new PhienLamMoi(42L, "family", "hash", NOW, false);
+        when(repository.findNguoiDungIdByTokenHash(anyString())).thenReturn(Optional.of(42L));
+        when(nguoiDungRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(new NguoiDung()));
         when(repository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.of(expired));
 
         assertThrows(BusinessException.class, () -> service.lamMoi(TOKEN));
         assertThrows(BusinessException.class, () -> service.lamMoi("invalid"));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void taiKhoanBiKhoaKhongTaoHoacLamMoiPhien() {
+        NguoiDung user = new NguoiDung();
+        user.setTrangThai((byte) 0);
+        when(nguoiDungRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
+        when(repository.findNguoiDungIdByTokenHash(anyString())).thenReturn(Optional.of(42L));
+        assertThrows(BusinessException.class, () -> service.tao(42L, false));
+        assertThrows(BusinessException.class, () -> service.lamMoi(TOKEN));
         verify(repository, never()).save(any());
     }
 

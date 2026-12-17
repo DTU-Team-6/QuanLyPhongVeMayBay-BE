@@ -39,11 +39,21 @@ public class PhienLamMoiService {
 
     @Transactional
     public KetQua tao(Long nguoiDungId, boolean ghiNho) {
-        return luu(nguoiDungId, UUID.randomUUID().toString(), Instant.now(clock).plus(THOI_HAN), ghiNho, null);
+        NguoiDung user = nguoiDungRepository.findByIdForUpdate(nguoiDungId)
+                .filter(nguoiDung -> Byte.valueOf((byte) 1).equals(nguoiDung.getTrangThai()))
+                .orElseThrow(this::khongHopLe);
+        return luu(nguoiDungId, UUID.randomUUID().toString(), Instant.now(clock).plus(THOI_HAN),
+                ghiNho, jwtTokenService.createAccessToken(user));
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
     public KetQua lamMoi(String token) {
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) throw khongHopLe();
+        Long nguoiDungId = repository.findNguoiDungIdByTokenHash(hash(token))
+                .orElseThrow(this::khongHopLe);
+        NguoiDung user = nguoiDungRepository.findByIdForUpdate(nguoiDungId)
+                .filter(nguoiDung -> Byte.valueOf((byte) 1).equals(nguoiDung.getTrangThai()))
+                .orElseThrow(this::khongHopLe);
         PhienLamMoi phien = tim(token);
         if (phien.isDaSuDung()) {
             repository.thuHoiNhom(phien.getNhomPhien());
@@ -52,9 +62,6 @@ public class PhienLamMoiService {
         if (phien.isDaThuHoi() || !phien.getHetHan().isAfter(Instant.now(clock))) {
             throw khongHopLe();
         }
-        NguoiDung user = nguoiDungRepository.findById(phien.getNguoiDungId())
-                .filter(nguoiDung -> Byte.valueOf((byte) 1).equals(nguoiDung.getTrangThai()))
-                .orElseThrow(this::khongHopLe);
         phien.danhDauDaSuDung();
         return luu(phien.getNguoiDungId(), phien.getNhomPhien(), phien.getHetHan(),
                 phien.isGhiNho(), jwtTokenService.createAccessToken(user));

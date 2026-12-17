@@ -15,6 +15,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -54,12 +56,13 @@ public class NhanVienController {
 
     @PutMapping("/{id}")
     public ApiResponse<SuaNhanVienResponse> suaNhanVien(@PathVariable @Min(1) Long id,
-                                                          @Valid @RequestBody SuaNhanVienRequest request) {
-        return ApiResponse.ok(service.suaNhanVien(id, request), "Sửa thông tin nhân viên thành công");
+                                                          @Valid @RequestBody SuaNhanVienRequest request,
+                                                          @AuthenticationPrincipal Jwt jwt) {
+        return ApiResponse.ok(service.suaNhanVien(id, request, Long.valueOf(jwt.getSubject())), "Sửa thông tin nhân viên thành công");
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse<XoaNhanVienResponse> xoaNhanVien(@PathVariable @Min(1) Long id) {
-        return ApiResponse.ok(service.xoaNhanVien(id), "Ngừng hoạt động nhân viên thành công");
+    public ApiResponse<XoaNhanVienResponse> xoaNhanVien(@PathVariable @Min(1) Long id, @AuthenticationPrincipal Jwt jwt) {
+        return ApiResponse.ok(service.xoaNhanVien(id, Long.valueOf(jwt.getSubject())), "Ngừng hoạt động nhân viên thành công");
     }
 }
