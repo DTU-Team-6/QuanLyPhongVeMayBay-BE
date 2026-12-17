@@ -32,15 +32,18 @@ public class KhachHangService {
     private final KhachHangRepository khachHangRepository;
     private final NguoiDungRepository nguoiDungRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PhienLamMoiService phienLamMoiService;
 
     public KhachHangService(
             KhachHangRepository khachHangRepository,
             NguoiDungRepository nguoiDungRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            PhienLamMoiService phienLamMoiService
     ) {
         this.khachHangRepository = khachHangRepository;
         this.nguoiDungRepository = nguoiDungRepository;
         this.passwordEncoder = passwordEncoder;
+        this.phienLamMoiService = phienLamMoiService;
     }
 
     @Transactional(readOnly = true)
@@ -120,6 +123,7 @@ public class KhachHangService {
         if (nguoiDungRepository.ngungHoatDongNeuDangHoatDong(id) != 1) {
             throw khachHangDaNgungHoatDong();
         }
+        phienLamMoiService.thuHoiNguoiDung(id);
         return new XoaKhachHangResponse(id, (byte) 0);
     }
 

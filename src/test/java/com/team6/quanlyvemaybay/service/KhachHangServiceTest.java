@@ -47,11 +47,14 @@ class KhachHangServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private PhienLamMoiService phienLamMoiService;
+
     private KhachHangService khachHangService;
 
     @BeforeEach
     void setUp() {
-        khachHangService = new KhachHangService(khachHangRepository, nguoiDungRepository, passwordEncoder);
+        khachHangService = new KhachHangService(khachHangRepository, nguoiDungRepository, passwordEncoder, phienLamMoiService);
     }
 
     @Test
@@ -242,6 +245,7 @@ class KhachHangServiceTest {
 
         assertThat(result.id()).isEqualTo(7L);
         assertThat(result.trangThai()).isZero();
+        verify(phienLamMoiService).thuHoiNguoiDung(7L);
     }
 
     @Test

@@ -79,9 +79,8 @@ class AuthControllerTest {
     void loginSetsHttpOnlyAccessCookieAndDoesNotReturnTokenInBody() {
         LoginRequest request = new LoginRequest("user@example.com", "password-123", true);
         AuthUserResponse user = new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG);
-        when(authService.login(request)).thenReturn(new AuthService.LoginResult(user, "signed-token"));
-        when(phienLamMoiService.tao(42L, true))
-                .thenReturn(new PhienLamMoiService.KetQua("refresh-token", null, now.plusSeconds(604800), true));
+        when(authService.login(request)).thenReturn(new AuthService.LoginResult(user,
+                new PhienLamMoiService.KetQua("refresh-token", "signed-token", now.plusSeconds(604800), true)));
 
         var response = controller.login(request);
 
@@ -100,9 +99,8 @@ class AuthControllerTest {
     void loginWithoutRememberUsesSessionCookies() {
         LoginRequest request = new LoginRequest("user@example.com", "password-123");
         AuthUserResponse user = new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG);
-        when(authService.login(request)).thenReturn(new AuthService.LoginResult(user, "signed-token"));
-        when(phienLamMoiService.tao(42L, false))
-                .thenReturn(new PhienLamMoiService.KetQua("refresh-token", null, now.plusSeconds(604800), false));
+        when(authService.login(request)).thenReturn(new AuthService.LoginResult(user,
+                new PhienLamMoiService.KetQua("refresh-token", "signed-token", now.plusSeconds(604800), false)));
 
         var cookies = controller.login(request).getHeaders().get(HttpHeaders.SET_COOKIE);
 

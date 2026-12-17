@@ -29,7 +29,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -74,8 +73,6 @@ class AuthSecurityTest {
 
     @BeforeEach
     void setUp() {
-        when(phienLamMoiService.tao(anyLong(), anyBoolean())).thenReturn(
-                new PhienLamMoiService.KetQua("refresh-token", null, java.time.Instant.parse("2030-01-01T00:00:00Z"), false));
         when(gioiHanQuenMatKhauService.choPhep(any(), any())).thenReturn(true);
     }
 
@@ -97,7 +94,8 @@ class AuthSecurityTest {
     void staleAccessCookieDoesNotBlockLoggingInAgain() throws Exception {
         when(authService.login(any())).thenReturn(new AuthService.LoginResult(
                 new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG),
-                "new-access-token"
+                new PhienLamMoiService.KetQua("refresh-token", "new-access-token",
+                        java.time.Instant.parse("2030-01-01T00:00:00Z"), false)
         ));
 
         mockMvc.perform(post("/api/v1/auth/login")
@@ -261,7 +259,8 @@ class AuthSecurityTest {
     void loginWithCsrfTokenSetsHttpOnlyAccessCookie() throws Exception {
         when(authService.login(any())).thenReturn(new AuthService.LoginResult(
                 new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG),
-                "signed-access-token"
+                new PhienLamMoiService.KetQua("refresh-token", "signed-access-token",
+                        java.time.Instant.parse("2030-01-01T00:00:00Z"), false)
         ));
 
         mockMvc.perform(post("/api/v1/auth/login")

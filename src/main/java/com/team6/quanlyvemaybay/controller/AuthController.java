@@ -79,9 +79,9 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request
     ) {
         AuthService.LoginResult result = authService.login(request);
-        PhienLamMoiService.KetQua phien = phienLamMoiService.tao(result.user().id(), Boolean.TRUE.equals(request.rememberMe()));
+        PhienLamMoiService.KetQua phien = result.phien();
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, accessCookie(result.accessToken(), phien.ghiNho()).toString())
+                .header(HttpHeaders.SET_COOKIE, accessCookie(phien.accessToken(), phien.ghiNho()).toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(phien).toString())
                 .body(ApiResponse.ok(result.user(), "Đăng nhập thành công"));
     }
