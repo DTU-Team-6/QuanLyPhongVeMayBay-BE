@@ -70,14 +70,62 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    void nonexistentAndOAuthOnlyUsersAreNotSentMail() {
+    void nonexistentAndInactiveUsersAreNotSentMail() {
         when(users.findByEmailForUpdate("missing@example.com")).thenReturn(Optional.empty());
-        NguoiDung oauth = user();
-        oauth.setMatKhau(null);
-        when(users.findByEmailForUpdate("oauth@example.com")).thenReturn(Optional.of(oauth));
+        NguoiDung inactive = user();
+        inactive.setTrangThai((byte) 0);
+        when(users.findByEmailForUpdate("inactive@example.com")).thenReturn(Optional.of(inactive));
         service.requestReset("missing@example.com");
-        service.requestReset("oauth@example.com");
+        service.requestReset("inactive@example.com");
         verifyNoInteractions(tokens, mail);
+    }
+
+    @Test
+    void accountWithoutPasswordCanSetItAfterVerifyingEmail() {
+        verifyFirstPassword(null);
+    }
+
+    @Test
+    void accountWithBlankPasswordCanSetItAfterVerifyingEmail() {
+        verifyFirstPassword(" ");
+    }
+
+    private void verifyFirstPassword(String password) {
+        NguoiDung user = user();
+        user.setMatKhau(password);
+        when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(user));
+        service.requestReset("user@example.com");
+
+        ArgumentCaptor<XacThucToken> stored = ArgumentCaptor.forClass(XacThucToken.class);
+        ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(tokens).saveAndFlush(stored.capture());
+        verify(mail).send(sent.capture());
+        String code = sent.getValue().getText().split("\\n\\n")[1];
+        when(tokens.findFirstByUserIdAndLoaiTokenAndDaSuDungFalseOrderByIdDesc(42L, XacThucToken.Loai.QUEN_MAT_KHAU))
+                .thenReturn(Optional.of(stored.getValue()));
+
+        String wrongCode = code.equals("000000") ? "000001" : "000000";
+        assertTrue(service.verifyCode(new VerifyResetCodeRequest("user@example.com", wrongCode)).isEmpty());
+        var grant = service.verifyCode(new VerifyResetCodeRequest("user@example.com", code)).orElseThrow().grant();
+        when(tokens.suDungNeuHopLe(anyString(), eq(42L), eq(XacThucToken.Loai.QUEN_MAT_KHAU), eq(NOW)))
+                .thenReturn(1, 0);
+        assertFalse(service.reset(new ResetPasswordRequest("user@example.com", "Newpass123"), null, null));
+        assertTrue(service.reset(new ResetPasswordRequest("user@example.com", "Newpass123"), grant, null));
+        assertTrue(encoder.matches("Newpass123", user.getMatKhau()));
+        assertFalse(service.reset(new ResetPasswordRequest("user@example.com", "Newpass123"), grant, null));
+        verify(sessions).thuHoiNguoiDungNgoaiPhienHienTai(42L, null);
+    }
+
+    @Test
+    void inactiveAccountCannotVerifyOrSetPassword() {
+        NguoiDung inactive = user();
+        inactive.setMatKhau(null);
+        inactive.setTrangThai((byte) 0);
+        when(users.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(inactive));
+
+        assertTrue(service.verifyCode(new VerifyResetCodeRequest("user@example.com", CODE)).isEmpty());
+        assertFalse(service.reset(new ResetPasswordRequest("user@example.com", "Newpass123"), "A".repeat(43), null));
+        verifyNoInteractions(tokens, sessions);
     }
 
     @Test

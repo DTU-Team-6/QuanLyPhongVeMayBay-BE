@@ -66,8 +66,7 @@ public class PasswordResetService {
         }
         NguoiDung user = nguoiDungRepository.findByEmailForUpdate(email.strip().toLowerCase(Locale.ROOT))
                 .orElse(null);
-        if (user == null || user.getMatKhau() == null || user.getMatKhau().isBlank()
-                || !Byte.valueOf((byte) 1).equals(user.getTrangThai())) {
+        if (user == null || !Byte.valueOf((byte) 1).equals(user.getTrangThai())) {
             return;
         }
 
@@ -95,8 +94,7 @@ public class PasswordResetService {
         NguoiDung user = nguoiDungRepository.findByEmailForUpdate(request.email().strip().toLowerCase(Locale.ROOT))
                 .orElse(null);
         if (user == null) return Optional.empty();
-        if (!Byte.valueOf((byte) 1).equals(user.getTrangThai())
-                || user.getMatKhau() == null || user.getMatKhau().isBlank()) {
+        if (!Byte.valueOf((byte) 1).equals(user.getTrangThai())) {
             return Optional.empty();
         }
         XacThucToken token = tokenRepository
@@ -126,14 +124,14 @@ public class PasswordResetService {
         if (grant == null || !grant.matches("[A-Za-z0-9_-]{43}")) return false;
         NguoiDung user = nguoiDungRepository.findByEmailForUpdate(request.email().strip().toLowerCase(Locale.ROOT))
                 .orElse(null);
-        if (user == null || !Byte.valueOf((byte) 1).equals(user.getTrangThai())
-                || user.getMatKhau() == null || user.getMatKhau().isBlank()) {
+        if (user == null || !Byte.valueOf((byte) 1).equals(user.getTrangThai())) {
             return false;
         }
         if (tokenRepository.suDungNeuHopLe(hashGrant(grant), user.getId(), RESET, Instant.now(clock)) != 1) {
             return false;
         }
-        if (passwordEncoder.matches(request.newPassword(), user.getMatKhau())) {
+        if (user.getMatKhau() != null && !user.getMatKhau().isBlank()
+                && passwordEncoder.matches(request.newPassword(), user.getMatKhau())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED",
                     "Mật khẩu mới phải khác mật khẩu hiện tại.");
         }

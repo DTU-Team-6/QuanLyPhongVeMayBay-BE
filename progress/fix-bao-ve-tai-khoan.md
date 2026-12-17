@@ -11,6 +11,7 @@
 - Chặn tự ngừng hoạt động, tự đổi vai trò và ngừng hoạt động hoặc hạ quyền quản trị viên hoạt động cuối cùng.
 - 78 kiểm thử chọn lọc cho đăng nhập, OAuth, phiên và quản lý nhân viên, khách hàng thành công; `./gradlew build -x test` thành công. Chưa chạy build với toàn bộ test vì chưa xác nhận database cô lập.
 - Bỏ kiểm tra định dạng email khi đăng nhập, giữ kiểm tra không trống và độ dài. `./gradlew test --tests 'com.team6.quanlyvemaybay.controller.AuthSecurityTest' build` thành công.
+- Tài khoản đang hoạt động chưa có mật khẩu được đặt mật khẩu qua mã email; tài khoản ngừng hoạt động vẫn bị từ chối. Build với các test `PasswordResetServiceTest` và `AuthSecurityTest` thành công.
 
 ## Đang dở
 
@@ -18,9 +19,8 @@
 
 ## Việc tiếp theo
 
-1. Cho tài khoản hoạt động chưa có mật khẩu đặt mật khẩu qua mã email và kiểm thử.
-2. Ghi tài liệu về mở khóa tài khoản và địa chỉ IP sau ingress/proxy.
-3. Kiểm thử đồng thời trên database cô lập khi có môi trường phù hợp.
+1. Ghi tài liệu về mở khóa tài khoản và địa chỉ IP sau ingress/proxy.
+2. Kiểm thử đồng thời trên database cô lập khi có môi trường phù hợp.
 
 ## Quyết định đã chốt và lưu ý
 
