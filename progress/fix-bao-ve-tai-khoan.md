@@ -13,6 +13,9 @@
 - Bỏ kiểm tra định dạng email khi đăng nhập, giữ kiểm tra không trống và độ dài. `./gradlew test --tests 'com.team6.quanlyvemaybay.controller.AuthSecurityTest' build` thành công.
 - Tài khoản đang hoạt động chưa có mật khẩu được đặt mật khẩu qua mã email; tài khoản ngừng hoạt động vẫn bị từ chối. Build với các test `PasswordResetServiceTest` và `AuthSecurityTest` thành công.
 - Cập nhật tài liệu API và triển khai về mở khóa, thu hồi phiên, khôi phục mật khẩu và giới hạn IP sau ingress/proxy.
+- Bỏ dấu cách trong số điện thoại mới lưu ở đăng ký, hồ sơ, khách hàng, nhân viên và đặt chỗ; tra cứu đặt chỗ tiếp tục đối chiếu được số cũ có dấu cách. Không chuyển đổi dữ liệu cũ.
+- Kiểm tra các service xác thực, khách hàng, nhân viên, đặt chỗ, tra cứu và hai controller chọn lọc; `./gradlew test` với các bộ này kèm `build` thành công.
+- Bổ sung kiểm tra giấy tờ 6–20 chữ/số cho API đăng ký, hồ sơ và quản lý khách hàng; đồng bộ thông báo `CCCD / Hộ chiếu`.
 
 ## Đang dở
 

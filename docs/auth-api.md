@@ -75,12 +75,17 @@ Tạo tài khoản khách hàng và hồ sơ khách hàng. Đăng ký không t�
   "hoTen": "Nguyễn Văn A",
   "soDienThoai": "+84901234567",
   "ngaySinh": "1995-04-20",
-  "gioiTinh": "Nam"
+  "gioiTinh": "Nam",
+  "cmndPassport": "ABC123456",
+  "quocTich": "Việt Nam"
 }
 ```
 
 `soDienThoai`, `ngaySinh`, `gioiTinh` là tùy chọn. Nếu thiếu `gioiTinh`, hệ thống dùng `Khac`. Vai trò do server gán là `KHACH_HANG`.
 
+- Số điện thoại được bỏ dấu cách trước khi lưu; dữ liệu đã lưu trước đó không được tự động chuyển đổi.
+- `cmndPassport` bắt buộc, gồm 6–20 chữ cái ASCII hoặc chữ số.
+- `password` dài 8–72 ký tự, có chữ hoa ASCII, chữ thường ASCII và số, tối đa 72 byte UTF-8.
 - Thành công: `201 Created`
 - Email đã tồn tại: `409 EMAIL_ALREADY_REGISTERED`
 - Request không hợp lệ: `400 VALIDATION_ERROR`
@@ -145,14 +150,14 @@ Cập nhật hồ sơ của tài khoản đang đăng nhập. Các trường h�
 ```
 
 - Thành công: `200 OK`, trả hồ sơ đã cập nhật.
-- Với khách hàng, `cmndPassport` tối đa 20 ký tự; gửi chuỗi rỗng để xóa. `quocTich` không được trống và tối đa 50 ký tự. Nếu bỏ qua hoặc gửi `null` cho hai trường này, giá trị cũ được giữ nguyên. Với vai trò khác, hai trường không được cập nhật.
+- Với khách hàng, `cmndPassport` nếu có phải gồm 6–20 chữ cái ASCII hoặc chữ số; gửi chuỗi rỗng để xóa. `quocTich` không được trống và tối đa 50 ký tự. Nếu bỏ qua hoặc gửi `null` cho hai trường này, giá trị cũ được giữ nguyên. Với vai trò khác, hai trường không được cập nhật.
 - Không có hoặc token không hợp lệ: `401 UNAUTHORIZED`.
 - Request không hợp lệ: `400 VALIDATION_ERROR`.
 - Cần gửi cookie và header CSRF như các request `POST`.
 
 ### `POST /api/v1/auth/change-password`
 
-Yêu cầu đăng nhập và CSRF token hợp lệ. Mật khẩu hiện tại phải đúng; mật khẩu mới dài 8–72 ký tự và tối đa 72 byte UTF-8 (giới hạn BCrypt).
+Yêu cầu đăng nhập và CSRF token hợp lệ. Mật khẩu hiện tại phải đúng; mật khẩu mới dài 8–72 ký tự, có chữ hoa ASCII, chữ thường ASCII và số, tối đa 72 byte UTF-8 (giới hạn BCrypt).
 
 ```json
 {

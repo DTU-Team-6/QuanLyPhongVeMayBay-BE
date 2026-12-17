@@ -42,6 +42,9 @@ Trả hồ sơ khách hàng, gồm email, thông tin cá nhân, giấy tờ, qu�
 ```
 
 - Bắt buộc: `email`, `hoTen`.
+- `soDienThoai` tùy chọn, tối đa 20 ký tự; có thể bắt đầu bằng `+`, theo sau là chữ số và có thể chứa khoảng trắng. Không nhận chuỗi chỉ gồm khoảng trắng.
+- `cmndPassport` tùy chọn; sau khi bỏ khoảng trắng đầu/cuối, giá trị không rỗng phải gồm 6–20 chữ cái ASCII hoặc chữ số.
+- `soDienThoai` được bỏ dấu cách trước khi lưu; dữ liệu đã lưu trước đó không được tự động chuyển đổi.
 - `matKhau` tùy chọn. Nếu bỏ qua, khách được tạo để phục vụ bán tại quầy và chưa thể đăng nhập. Nếu có, mật khẩu được băm BCrypt.
 - Nếu bỏ qua, `gioiTinh`, `quocTich`, `xepHang`, `diemTichLuy` mặc định lần lượt là `Khac`, `Việt Nam`, `Member`, `0`.
 - `xepHang` nhận một trong `Member`, `Silver`, `Gold`, `Diamond`; điểm tích lũy không âm.
@@ -53,6 +56,8 @@ Trả hồ sơ khách hàng, gồm email, thông tin cá nhân, giấy tờ, qu�
 `PUT /api/v1/khach-hang/{id}`
 
 Body là thông tin thay thế đầy đủ. Các trường bắt buộc: `email`, `hoTen`, `gioiTinh`, `quocTich`, `xepHang`, `diemTichLuy`. Các trường liên hệ và giấy tờ có thể gửi `null` để xóa giá trị. Mật khẩu không được cập nhật qua API này.
+
+Quy tắc `soDienThoai` và `cmndPassport` giống khi thêm khách hàng.
 
 ```json
 {

@@ -17,6 +17,8 @@ public record RegisterRequest(
 
         @NotBlank(message = "Mật khẩu không được để trống")
         @Size(min = 8, max = 72, message = "Mật khẩu phải có từ 8 đến 72 ký tự")
+        @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,72}$",
+                message = "Mật khẩu phải có chữ hoa, chữ thường và số")
         String password,
 
         @NotBlank(message = "Họ tên không được để trống")
@@ -31,8 +33,10 @@ public record RegisterRequest(
 
         GioiTinh gioiTinh,
 
-        @NotBlank(message = "Số giấy tờ không được để trống")
-        @Size(max = 20, message = "Số giấy tờ không vượt quá 20 ký tự")
+        @NotBlank(message = "CCCD / Hộ chiếu không được để trống")
+        @Size(max = 20, message = "CCCD / Hộ chiếu không vượt quá 20 ký tự")
+        @Pattern(regexp = "^\\s*[A-Za-z0-9]{6,20}\\s*$",
+                message = "CCCD / Hộ chiếu gồm 6–20 chữ và số, không có khoảng trắng hay ký tự đặc biệt")
         String cmndPassport,
 
         @Size(max = 50, message = "Quốc tịch không vượt quá 50 ký tự")

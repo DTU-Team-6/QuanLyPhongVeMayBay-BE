@@ -67,7 +67,7 @@ public class KhachHangService {
         nguoiDung.setTaiKhoanEmail(email);
         nguoiDung.setMatKhau(encodeOptionalPassword(request.matKhau()));
         nguoiDung.setHoTen(request.hoTen().trim());
-        nguoiDung.setSoDienThoai(normalizeOptionalText(request.soDienThoai()));
+        nguoiDung.setSoDienThoai(normalizeOptionalText(SoDienThoai.chuanHoa(request.soDienThoai())));
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh() == null ? GioiTinh.Khac : request.gioiTinh());
         nguoiDung.setDiaChi(normalizeOptionalText(request.diaChi()));
@@ -100,7 +100,7 @@ public class KhachHangService {
 
         nguoiDung.setTaiKhoanEmail(email);
         nguoiDung.setHoTen(request.hoTen().trim());
-        nguoiDung.setSoDienThoai(normalizeOptionalText(request.soDienThoai()));
+        nguoiDung.setSoDienThoai(normalizeOptionalText(SoDienThoai.chuanHoa(request.soDienThoai())));
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh());
         nguoiDung.setDiaChi(normalizeOptionalText(request.diaChi()));

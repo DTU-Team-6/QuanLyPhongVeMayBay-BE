@@ -187,6 +187,50 @@ class AuthSecurityTest {
     }
 
     @Test
+    void registrationValidatesIdentityAndAsciiPasswordRequirements() throws Exception {
+        when(authService.register(any())).thenReturn(
+                new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG));
+
+        for (String document : new String[]{"123456", "A".repeat(20)}) {
+            mockMvc.perform(post("/api/v1/auth/register")
+                            .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"user@example.com","password":"Password1",
+                                     "hoTen":"Nguyễn Văn A","cmndPassport":"%s"}
+                                    """.formatted(document)))
+                    .andExpect(status().isCreated());
+        }
+
+        for (String document : new String[]{"", "12345", "AB 1234", "A".repeat(21)}) {
+            mockMvc.perform(post("/api/v1/auth/register")
+                            .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"user@example.com","password":"Password1",
+                                     "hoTen":"Nguyễn Văn A","cmndPassport":"%s"}
+                                    """.formatted(document)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'cmndPassport')]").isNotEmpty());
+        }
+
+        for (String password : new String[]{"password1", "PASSWORD1", "éÉ123456"}) {
+            mockMvc.perform(post("/api/v1/auth/register")
+                            .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"user@example.com","password":"%s",
+                                     "hoTen":"Nguyễn Văn A","cmndPassport":"ABC123"}
+                                    """.formatted(password)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'password')]").isNotEmpty());
+        }
+    }
+
+    @Test
     void passwordRecoveryAllowsAnonymousWithCsrfAndIgnoresExpiredAccessCookie() throws Exception {
         when(clock.instant()).thenReturn(java.time.Instant.parse("2026-11-19T00:00:00Z"));
         when(passwordResetService.verifyCode(any())).thenReturn(java.util.Optional.of(
@@ -402,7 +446,42 @@ class AuthSecurityTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.details.length()").value(2));
+                .andExpect(jsonPath("$.details[?(@.field == 'cmndPassport')]").isNotEmpty())
+                .andExpect(jsonPath("$.details[?(@.field == 'quocTich')]").isNotEmpty());
+    }
+
+    @Test
+    void profileIdentityIsOptionalButMustHaveValidFormatWhenProvided() throws Exception {
+        when(jwtDecoder.decode("customer-token")).thenReturn(Jwt.withTokenValue("customer-token")
+                .header("alg", "HS256")
+                .subject("42")
+                .claim("role", VaiTro.KHACH_HANG.name())
+                .build());
+        when(authService.updatePersonalInfo(anyLong(), any())).thenReturn(
+                new PersonalInfoResponse(42L, "user@example.com", "Nguyễn Văn B", null,
+                        null, GioiTinh.Khac, null, null, VaiTro.KHACH_HANG, null, "Việt Nam"));
+
+        for (String document : new String[]{"", "ABC123", "A".repeat(20)}) {
+            mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/auth/me")
+                            .cookie(new Cookie("access_token", "customer-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"hoTen":"Nguyễn Văn B","gioiTinh":"Khac","cmndPassport":"%s"}
+                                    """.formatted(document)))
+                    .andExpect(status().isOk());
+        }
+        for (String document : new String[]{"12345", "AB 1234", "A".repeat(21)}) {
+            mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/auth/me")
+                            .cookie(new Cookie("access_token", "customer-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"hoTen":"Nguyễn Văn B","gioiTinh":"Khac","cmndPassport":"%s"}
+                                    """.formatted(document)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'cmndPassport')]").isNotEmpty());
+        }
     }
 
     @Test
@@ -489,7 +568,19 @@ class AuthSecurityTest {
                         .header("X-XSRF-TOKEN", "csrf-value")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"currentPassword":"old-password","newPassword":"new-password"}
+                                {"currentPassword":"old-password","newPassword":"éÉ123456"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'newPassword')]").isNotEmpty());
+        verifyNoInteractions(authService);
+
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .cookie(new Cookie("access_token", "customer-token"))
+                        .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"old-password","newPassword":"NewPassword1"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Đổi mật khẩu thành công"));

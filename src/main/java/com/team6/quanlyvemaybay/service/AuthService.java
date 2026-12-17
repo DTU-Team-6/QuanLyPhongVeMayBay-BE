@@ -60,7 +60,7 @@ public class AuthService {
         nguoiDung.setTaiKhoanEmail(email);
         nguoiDung.setMatKhau(passwordEncoder.encode(request.password()));
         nguoiDung.setHoTen(request.hoTen().trim());
-        nguoiDung.setSoDienThoai(request.soDienThoai());
+        nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh() != null ? request.gioiTinh() : GioiTinh.Khac);
         nguoiDung.setVaiTro(VaiTro.KHACH_HANG);
@@ -128,7 +128,7 @@ public class AuthService {
             }
         }
         nguoiDung.setHoTen(request.hoTen().trim());
-        nguoiDung.setSoDienThoai(request.soDienThoai());
+        nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh());
         nguoiDung.setDiaChi(request.diaChi() != null ? request.diaChi().trim() : null);

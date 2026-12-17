@@ -65,7 +65,7 @@ class AuthServiceTest {
                 "  User@Example.com ",
                 "password-123",
                 " Nguyễn Văn A ",
-                null,
+                "+84 901 234 567",
                 null,
                 null,
                 " 012345678901 ",
@@ -91,6 +91,7 @@ class AuthServiceTest {
         assertEquals("user@example.com", saved.getTaiKhoanEmail());
         assertEquals("bcrypt-hash", saved.getMatKhau());
         assertEquals("Nguyễn Văn A", saved.getHoTen());
+        assertEquals("+84901234567", saved.getSoDienThoai());
         assertEquals(GioiTinh.Khac, saved.getGioiTinh());
         assertEquals(VaiTro.KHACH_HANG, saved.getVaiTro());
         assertEquals(Byte.valueOf((byte) 1), saved.getTrangThai());
@@ -199,7 +200,7 @@ class AuthServiceTest {
 
         var result = authService.updatePersonalInfo(42L, new UpdatePersonalInfoRequest(
                 "  Nguyễn Văn B  ",
-                "+84901234567",
+                "+84 901 234 567",
                 java.time.LocalDate.of(1995, 4, 20),
                 GioiTinh.Nam,
                 "  Đà Nẵng  ",

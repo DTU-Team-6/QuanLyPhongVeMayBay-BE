@@ -170,7 +170,7 @@ public class DatChoService {
         } catch (Exception ignored) {
         }
         dc.setEmailNguoiDat(req.emailNguoiDat());
-        dc.setSoDienThoaiNguoiDat(req.soDienThoaiNguoiDat());
+        dc.setSoDienThoaiNguoiDat(SoDienThoai.chuanHoa(req.soDienThoaiNguoiDat()));
         dc.setHoTenNguoiDat(req.hoTenNguoiDat());
         dc.setSoNguoiLon(req.soNguoiLon());
         dc.setSoTreEm(req.soTreEm());
@@ -188,7 +188,7 @@ public class DatChoService {
             hk.setNgaySinh(p.ngaySinh());
             hk.setGioiTinh(p.gioiTinh());
             hk.setEmail(p.email());
-            hk.setSoDienThoai(p.soDienThoai());
+            hk.setSoDienThoai(SoDienThoai.chuanHoa(p.soDienThoai()));
             hk.setCmndPassport(p.cmndPassport());
             hk.setLoaiHanhKhach(p.loaiHanhKhach());
             hk = hanhKhachRepo.save(hk);

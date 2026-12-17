@@ -86,7 +86,7 @@ public class NhanVienService {
         nguoiDung.setHoTen(request.hoTen().strip());
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh());
-        nguoiDung.setSoDienThoai(request.soDienThoai());
+        nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setVaiTro(request.vaiTro());
         nguoiDung.setTrangThai((byte) 1);
 
@@ -131,7 +131,7 @@ public class NhanVienService {
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh());
         nguoiDung.setTaiKhoanEmail(email);
-        nguoiDung.setSoDienThoai(request.soDienThoai());
+        nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setVaiTro(request.vaiTro());
         try {
             nguoiDungRepository.saveAndFlush(nguoiDung);
