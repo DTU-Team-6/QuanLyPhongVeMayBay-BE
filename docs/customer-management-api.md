@@ -79,6 +79,8 @@ Body là thông tin thay thế đầy đủ. Các trường bắt buộc: `email
 
 Đây là xóa mềm: hệ thống đặt `nguoi_dung.trang_thai` thành `0`, không xóa dữ liệu để giữ lịch sử đặt chỗ. Khách hàng đã ngừng hoạt động không thể đăng nhập; yêu cầu ngừng hoạt động lặp lại trả `409 CUSTOMER_ALREADY_INACTIVE`.
 
+Refresh token bị thu hồi, nhưng access token đã cấp chưa bị thu hồi ngay. Hiện chưa có API hoặc giao diện kích hoạt lại; chủ DB hoặc người được ủy quyền cần xác minh yêu cầu, tài khoản và database đích trước khi cập nhật trạng thái bằng SQL theo quy trình vận hành. Không tự sửa dữ liệu trên database dùng chung; phiên refresh đã thu hồi không được khôi phục.
+
 - Thành công: `200 OK`, dữ liệu trả về có `id` và `trangThai: 0`.
 - Không tìm thấy khách hàng: `404 CUSTOMER_NOT_FOUND`.
 

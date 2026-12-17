@@ -61,6 +61,8 @@ Sau khi CD build image mới, xác nhận đúng database, kiểm tra Job cũ v�
 Nếu Job lỗi hoặc Flyway báo lỗi validate/checksum, dừng triển khai và báo chủ DB; không tự chạy lại hoặc sửa lịch sử Flyway. Xem [quy trình database](agents-docs/be/03-database.md).
 
 ## Lưu ý
+- Giới hạn quên mật khẩu theo IP hiện dùng địa chỉ kết nối trực tiếp (`getRemoteAddr()`), nên sau ingress/reverse proxy có thể thấy IP proxy thay vì IP người dùng. Nhiều người có thể bị áp chung giới hạn hoặc giới hạn không phản ánh đúng nguồn; cần kiểm tra trên hạ tầng thực tế trước khi triển khai.
+- Chưa bật `server.forward-headers-strategy`. Nếu triển khai hỗ trợ IP qua proxy, người vận hành cần cấu hình chỉ tin proxy của mình, ngăn truy cập trực tiếp không qua proxy và bảo đảm proxy xóa hoặc ghi đè header IP do client gửi; kiểm thử chống giả mạo và giới hạn IP trước khi bật. Không chỉ bật nhận forwarded headers cho mọi nguồn.
 - Dùng `kubectl create secret` hoặc file `secret.yaml` cục bộ; không commit mật khẩu. Kubernetes Secret không tự đảm bảo được mã hoá khi lưu; cần cấu hình bảo vệ Secret và quyền truy cập phù hợp cho cụm.
 - `JWT_SECRET` và thông tin kết nối nhạy cảm được truyền qua Secret; không đưa vào ConfigMap hoặc image.
 - Probe dùng kiểm tra cổng TCP vì dự án chưa có Spring Boot Actuator. Thêm Actuator sẽ cho phép dùng `/actuator/health`.
