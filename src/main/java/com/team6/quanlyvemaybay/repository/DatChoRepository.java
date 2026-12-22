@@ -1,9 +1,14 @@
 package com.team6.quanlyvemaybay.repository;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
+
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.repository.projection.StaffAggregationRow;
 import com.team6.quanlyvemaybay.repository.projection.TimeAggregationRow;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,34 +23,50 @@ public interface DatChoRepository extends JpaRepository<DatCho, Long> {
 
     java.util.Optional<DatCho> findByMaDatCho(String maDatCho);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select dc from DatCho dc where dc.id = :id")
+    Optional<DatCho> findForUpdate(@Param("id") Long id);
+
+    @Query("""
+            select dc.id from DatCho dc
+            where dc.id > :afterId and dc.ngayDat <= :cutoff
+              and dc.trangThai = com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho.CHO_THANH_TOAN
+              and not exists (select t.id from ThanhToan t where t.datCho = dc and
+            """ + ThanhToanRepository.BLOCKING_PAYMENT + ") order by dc.id")
+    List<Long> findExpiredHoldIds(@Param("afterId") long afterId, @Param("cutoff") LocalDateTime cutoff,
+                                  Pageable pageable);
+
     @Query("""
             SELECT dc FROM DatCho dc
             WHERE (:tuNgay IS NULL OR dc.ngayDat >= :tuNgay)
               AND (:denNgay IS NULL OR dc.ngayDat < :denNgay)
               AND (:trangThai IS NULL OR dc.trangThai = :trangThai)
-            ORDER BY dc.ngayDat DESC
+              AND (:mocHetHan IS NULL OR dc.ngayDat > :mocHetHan)
+            ORDER BY dc.ngayDat DESC, dc.id DESC
             """)
     org.springframework.data.domain.Page<DatCho> findHistory(
             @Param("tuNgay") LocalDateTime tuNgay,
             @Param("denNgay") LocalDateTime denNgay,
             @Param("trangThai") TrangThaiDatCho trangThai,
+            @Param("mocHetHan") LocalDateTime mocHetHan,
             org.springframework.data.domain.Pageable pageable
     );
 
     @Query("""
             SELECT dc FROM DatCho dc
-            WHERE ((:khachHangId IS NOT NULL AND dc.khachHangId = :khachHangId) OR (:email IS NOT NULL AND dc.emailNguoiDat = :email))
+            WHERE dc.khachHangId = :khachHangId
               AND (:tuNgay IS NULL OR dc.ngayDat >= :tuNgay)
               AND (:denNgay IS NULL OR dc.ngayDat < :denNgay)
               AND (:trangThai IS NULL OR dc.trangThai = :trangThai)
-            ORDER BY dc.ngayDat DESC
+              AND (:mocHetHan IS NULL OR dc.ngayDat > :mocHetHan)
+            ORDER BY dc.ngayDat DESC, dc.id DESC
             """)
     org.springframework.data.domain.Page<DatCho> findHistoryByCustomer(
             @Param("khachHangId") Long khachHangId,
-            @Param("email") String email,
             @Param("tuNgay") LocalDateTime tuNgay,
             @Param("denNgay") LocalDateTime denNgay,
             @Param("trangThai") TrangThaiDatCho trangThai,
+            @Param("mocHetHan") LocalDateTime mocHetHan,
             org.springframework.data.domain.Pageable pageable
     );
 

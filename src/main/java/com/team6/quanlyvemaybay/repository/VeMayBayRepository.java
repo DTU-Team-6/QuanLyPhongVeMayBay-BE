@@ -1,9 +1,9 @@
 package com.team6.quanlyvemaybay.repository;
 
 import com.team6.quanlyvemaybay.entity.VeMayBay;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import com.team6.quanlyvemaybay.entity.enums.ChieuBay;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiDatCho;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiVe;
 import com.team6.quanlyvemaybay.repository.projection.AirlineAggregationRow;
@@ -11,7 +11,6 @@ import com.team6.quanlyvemaybay.repository.projection.StaffTicketCountRow;
 import com.team6.quanlyvemaybay.repository.projection.StaffAggregationRow;
 import com.team6.quanlyvemaybay.repository.projection.TimeAggregationRow;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -75,14 +74,21 @@ public interface VeMayBayRepository extends JpaRepository<VeMayBay, Long> {
             @Param("maHang") String maHang
     );
 
+    @Query(value = "SELECT v.* FROM ve_may_bay v JOIN dat_cho dc ON dc.id = v.dat_cho_id WHERE v.id = :id FOR UPDATE", nativeQuery = true)
+    Optional<VeMayBay> findForTicketUpdate(@Param("id") Long id);
 
-        @Query(value = "SELECT v.* FROM ve_may_bay v JOIN dat_cho dc ON dc.id = v.dat_cho_id WHERE v.id = :id FOR UPDATE", nativeQuery = true)
-        Optional<VeMayBay> findForTicketUpdate(@Param("id") Long id);
+    @Query("select v.datCho.id from VeMayBay v where v.id = :id")
+    Optional<Long> findDatChoId(@Param("id") Long id);
 
-        @Query(value = "SELECT v.* FROM ve_may_bay v JOIN dat_cho dc ON dc.id = v.dat_cho_id WHERE v.id = :id FOR UPDATE", nativeQuery = true)
-        Optional<VeMayBay> findForCancellation(@Param("id") Long id);
+    @Query(value = "SELECT v.* FROM ve_may_bay v WHERE v.dat_cho_id = :datChoId ORDER BY v.id FOR UPDATE", nativeQuery = true)
+    List<VeMayBay> findAllForUpdate(@Param("datChoId") Long datChoId);
 
     List<VeMayBay> findByDatChoId(Long datChoId);
+
+    boolean existsByDatChoIdAndHangVeId(Long datChoId, Long hangVeId);
+
+    boolean existsByDatChoIdAndHangVeIdAndChieuBay(Long datChoId, Long hangVeId,
+                                                   ChieuBay chieuBay);
 
     @Query(value = """
             select v from VeMayBay v

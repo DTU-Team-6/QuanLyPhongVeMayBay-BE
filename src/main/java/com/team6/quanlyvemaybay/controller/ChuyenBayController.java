@@ -4,6 +4,7 @@ import com.team6.quanlyvemaybay.dto.common.ApiResponse;
 import com.team6.quanlyvemaybay.dto.flight.TopCheapFlightResponse;
 import com.team6.quanlyvemaybay.dto.flight.FlightSearchResponse;
 import com.team6.quanlyvemaybay.dto.flight.FlightDetailResponse;
+import com.team6.quanlyvemaybay.entity.enums.LoaiKhoang;
 import com.team6.quanlyvemaybay.service.ChuyenBayService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -18,8 +19,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * REST Controller cung cấp dữ liệu chuyến bay công khai cho Trang chủ và màn hình tìm kiếm.
@@ -41,14 +44,27 @@ public class ChuyenBayController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ngayDi,
             @RequestParam(defaultValue = "1") @Min(1) @Max(9) int soNguoiLon,
             @RequestParam(defaultValue = "0") @Min(0) @Max(9) int soTreEm,
-            @RequestParam(required = false) String maHang) {
-        var result = chuyenBayService.search(maDi, maDen, ngayDi, soNguoiLon, soTreEm, maHang);
+            @RequestParam(required = false) String maHang,
+            @RequestParam(required = false) LoaiKhoang loaiKhoang) {
+        var result = chuyenBayService.search(maDi, maDen, ngayDi, soNguoiLon, soTreEm, maHang, loaiKhoang);
         return ResponseEntity.ok(ApiResponse.ok(result, "Lấy danh sách chuyến bay thành công"));
     }
 
     @GetMapping("/{id:\\d+}")
     public ResponseEntity<ApiResponse<FlightDetailResponse>> detail(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok(chuyenBayService.detail(id), "Lấy chi tiết chuyến bay thành công"));
+    }
+
+    @GetMapping("/min-price-by-date")
+    public ApiResponse<Map<String, BigDecimal>> getMinPrices(
+            @RequestParam String maDi, @RequestParam String maDen,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ngayBatDau,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ngayKetThuc,
+            @RequestParam(defaultValue = "1") @Min(1) @Max(9) int soNguoiLon,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(9) int soTreEm,
+            @RequestParam(required = false) LoaiKhoang loaiKhoang) {
+        return ApiResponse.ok(chuyenBayService.giaThapNhatTheoNgay(maDi, maDen, ngayBatDau, ngayKetThuc,
+                soNguoiLon, soTreEm, loaiKhoang), "Lấy giá vé thấp nhất theo ngày thành công");
     }
 
     @Operation(

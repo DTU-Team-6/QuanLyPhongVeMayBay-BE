@@ -55,7 +55,7 @@ class OAuthSecurityTest {
     void callbackKhongCoStateHopLeKhongDuocDangNhap() throws Exception {
         mockMvc.perform(get("/login/oauth2/code/google").param("code", "fake").param("state", "fake"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(header().string("Location", containsString("error=OAUTH_FAILED")));
+                .andExpect(header().string("Location", containsString("error=OAUTH_REQUEST_EXPIRED")));
         verifyNoInteractions(accountService);
     }
 }

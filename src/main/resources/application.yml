@@ -43,8 +43,18 @@ spring:
     init:
       mode: never
 
+  servlet:
+    multipart:
+      # Khớp với giới hạn 5 MB ở TinTucController; mặc định của Spring là 1 MB nên ảnh > 1 MB bị chặn trước khi vào controller.
+      max-file-size: ${UPLOAD_MAX_FILE_SIZE:5MB}
+      max-request-size: ${UPLOAD_MAX_REQUEST_SIZE:6MB}
+
 server:
   port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      cookie:
+        same-site: lax
 
 springdoc:
   swagger-ui:
@@ -90,15 +100,21 @@ app:
         url: "/dieu-khoan-su-dung"
       - title: "Chính sách bảo mật"
         url: "/chinh-sach-bao-mat"
+  booking:
+    hold-minutes: ${BOOKING_HOLD_MINUTES:30}
   payment:
     vnpay:
-      tmn-code: ${VNPAY_TMN_CODE:DTUTEAM6}
-      hash-secret: ${VNPAY_HASH_SECRET:SECRETKEYVNPAYTEST1234567890ABCDEF}
+      tmn-code: ${VNPAY_TMN_CODE:}
+      hash-secret: ${VNPAY_HASH_SECRET:}
+      simulation-enabled: ${VNPAY_SIMULATION_ENABLED:false}
       pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      query-url: ${VNPAY_QUERY_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+      query-ip: ${VNPAY_QUERY_IP:127.0.0.1}
       return-url: ${VNPAY_RETURN_URL:http://localhost:8080/api/v1/thanh-toan/vnpay/callback}
     paypal:
-      client-id: ${PAYPAL_CLIENT_ID:test-paypal-client-id}
-      client-secret: ${PAYPAL_CLIENT_SECRET:test-paypal-client-secret}
+      client-id: ${PAYPAL_CLIENT_ID:}
+      client-secret: ${PAYPAL_CLIENT_SECRET:}
+      simulation-enabled: ${PAYPAL_SIMULATION_ENABLED:false}
       mode: ${PAYPAL_MODE:sandbox}
       base-url: ${PAYPAL_BASE_URL:https://api-m.sandbox.paypal.com}
       exchange-rate-usd: ${PAYPAL_EXCHANGE_RATE_USD:25400}

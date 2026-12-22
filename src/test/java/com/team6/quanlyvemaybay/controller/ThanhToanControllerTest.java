@@ -9,6 +9,7 @@ import com.team6.quanlyvemaybay.dto.payment.TransactionHistoryDto;
 import com.team6.quanlyvemaybay.entity.enums.PhuongThucThanhToan;
 import com.team6.quanlyvemaybay.entity.enums.TrangThaiThanhToan;
 import com.team6.quanlyvemaybay.exception.GlobalExceptionHandler;
+import com.team6.quanlyvemaybay.service.DoiSoatThanhToanService;
 import com.team6.quanlyvemaybay.service.PayPalService;
 import com.team6.quanlyvemaybay.service.ThanhToanService;
 import com.team6.quanlyvemaybay.service.VnPayService;
@@ -23,6 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -51,6 +53,9 @@ class ThanhToanControllerTest {
 
     @MockitoBean
     private PayPalService payPalService;
+
+    @MockitoBean
+    private DoiSoatThanhToanService doiSoatService;
 
     @Test
     @DisplayName("Tạo URL thanh toán thành công trả về HTTP 200 và cấu trúc chuẩn")
@@ -154,9 +159,11 @@ class ThanhToanControllerTest {
                 java.time.LocalDate.now(),
                 java.time.LocalDate.now().plusDays(3),
                 new BigDecimal("1500000"),
-                "DA_THANH_TOAN",
+                "CHO_THANH_TOAN",
                 "VNPAY",
-                "TXN123456"
+                "TXN123456",
+                Instant.parse("2026-12-10T04:30:00Z"),
+                Instant.parse("2026-12-10T04:03:00Z")
         );
 
         PageResponse<TransactionHistoryDto> pageResponse = new PageResponse<>(
@@ -169,7 +176,7 @@ class ThanhToanControllerTest {
                 true
         );
 
-        when(thanhToanService.getHistory(any(), any(), any(), eq(0), eq(10)))
+        when(thanhToanService.getHistory(any(), any(), any(), eq(false), eq(0), eq(10)))
                 .thenReturn(pageResponse);
 
         mockMvc.perform(get("/api/v1/thanh-toan/lich-su")
@@ -179,6 +186,8 @@ class ThanhToanControllerTest {
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data.content[0].maDatCho").value("DC12345"))
                 .andExpect(jsonPath("$.data.content[0].phuongThucThanhToan").value("VNPAY"))
+                .andExpect(jsonPath("$.data.content[0].hetHanGiuCho").value("2026-12-10T04:30:00Z"))
+                .andExpect(jsonPath("$.data.content[0].thoiDiemMayChu").value("2026-12-10T04:03:00Z"))
                 .andExpect(jsonPath("$.data.totalElements").value(1));
     }
 }

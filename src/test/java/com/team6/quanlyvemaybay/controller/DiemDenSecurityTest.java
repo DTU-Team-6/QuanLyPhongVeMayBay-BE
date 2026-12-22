@@ -67,25 +67,34 @@ class DiemDenSecurityTest {
     }
 
     @Test
-    void staffAndAdminCanCreateWithCsrf() throws Exception {
+    void adminCanCreateWithCsrf() throws Exception {
         when(diemDenService.createDestination(any())).thenReturn(new DestinationResponse(
                 1L, "Cầu Rồng", "DAD", "Sân bay Đà Nẵng", "Đà Nẵng", "Việt Nam", null, null));
-        for (String role : List.of("NHAN_VIEN", "ADMIN")) {
-            String accessToken = role + "-token";
-            when(jwtDecoder.decode(accessToken)).thenReturn(token(accessToken, role));
-            mockMvc.perform(post("/api/v1/destinations")
-                            .cookie(new Cookie("access_token", accessToken), new Cookie("XSRF-TOKEN", "csrf-value"))
-                            .header("X-XSRF-TOKEN", "csrf-value")
-                            .contentType(MediaType.APPLICATION_JSON).content(BODY))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.id").value(1));
-        }
+        when(jwtDecoder.decode("admin-token")).thenReturn(token("admin-token", "ADMIN"));
+        mockMvc.perform(post("/api/v1/destinations")
+                        .cookie(new Cookie("access_token", "admin-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(1));
     }
 
     @Test
-    void createStillRejectsStaffWithoutCsrf() throws Exception {
+    void staffIsRejectedBeforeRequestValidation() throws Exception {
+        when(jwtDecoder.decode("staff-token")).thenReturn(token("staff-token", "NHAN_VIEN"));
         mockMvc.perform(post("/api/v1/destinations")
-                        .cookie(new Cookie("access_token", "staff-token"))
+                        .cookie(new Cookie("access_token", "staff-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        verifyNoInteractions(diemDenService);
+    }
+
+    @Test
+    void createStillRejectsAdminWithoutCsrf() throws Exception {
+        mockMvc.perform(post("/api/v1/destinations")
+                        .cookie(new Cookie("access_token", "admin-token"))
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
