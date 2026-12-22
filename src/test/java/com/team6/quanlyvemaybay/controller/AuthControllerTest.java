@@ -64,7 +64,7 @@ class AuthControllerTest {
     void registerReturnsCreatedUser() {
         RegisterRequest request = new RegisterRequest(
                 "user@example.com", "password-123", "Nguyễn Văn A", null, null, null,
-                "012345678901", "Việt Nam"
+                "012345678901", "Việt Nam", "Đà Nẵng"
         );
         AuthUserResponse user = new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG);
         when(authService.register(request)).thenReturn(user);
@@ -129,7 +129,7 @@ class AuthControllerTest {
         PersonalInfoResponse profile = new PersonalInfoResponse(
                 42L, "user@example.com", "Nguyễn Văn A", "+84901234567",
                 LocalDate.of(1995, 4, 20), GioiTinh.Nam, "Đà Nẵng", null, VaiTro.KHACH_HANG,
-                "123456789", "Việt Nam"
+                "123456789", "Việt Nam", "Gold", 1250
         );
         when(authService.currentUser(42L)).thenReturn(profile);
 

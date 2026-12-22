@@ -40,6 +40,21 @@ public record RegisterRequest(
         String cmndPassport,
 
         @Size(max = 50, message = "Quốc tịch không vượt quá 50 ký tự")
-        String quocTich
+        String quocTich,
+
+        @Size(max = 250, message = "Địa chỉ không vượt quá 250 ký tự")
+        String diaChi
 ) {
+    public RegisterRequest(
+            String email,
+            String password,
+            String hoTen,
+            String soDienThoai,
+            LocalDate ngaySinh,
+            GioiTinh gioiTinh,
+            String cmndPassport,
+            String quocTich
+    ) {
+        this(email, password, hoTen, soDienThoai, ngaySinh, gioiTinh, cmndPassport, quocTich, null);
+    }
 }

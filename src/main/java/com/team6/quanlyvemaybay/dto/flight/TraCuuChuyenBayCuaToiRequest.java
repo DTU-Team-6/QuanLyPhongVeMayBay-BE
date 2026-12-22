@@ -6,8 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record TraCuuChuyenBayCuaToiRequest(
-        @NotBlank(message = "Mã đặt chỗ không được để trống")
-        @Size(max = 10, message = "Mã đặt chỗ không vượt quá 10 ký tự")
+        @Size(max = 20, message = "Mã đặt chỗ không vượt quá 20 ký tự")
         String maDatCho,
 
         @NotBlank(message = "Email không được để trống")
@@ -17,6 +16,12 @@ public record TraCuuChuyenBayCuaToiRequest(
 
         @NotBlank(message = "Số điện thoại không được để trống")
         @Pattern(regexp = "^\\+?[0-9 ]{8,20}$", message = "Số điện thoại không đúng định dạng")
-        String soDienThoai
+        String soDienThoai,
+
+        @Size(max = 20, message = "Mã vé không vượt quá 20 ký tự")
+        String maVe
 ) {
+    public TraCuuChuyenBayCuaToiRequest(String maDatCho, String email, String soDienThoai) {
+        this(maDatCho, email, soDienThoai, null);
+    }
 }

@@ -15,7 +15,7 @@ public record SuaNhanVienRequest(
         @NotNull @Past LocalDate ngaySinh,
         @NotNull GioiTinh gioiTinh,
         @NotBlank @Email @Size(max = 40) String email,
-        @NotBlank @Pattern(regexp = "[0-9]{10,13}") String soDienThoai,
+        @NotBlank @Pattern(regexp = "[0-9]{10}", message = "Số điện thoại phải gồm đúng 10 chữ số.") String soDienThoai,
         @NotNull VaiTro vaiTro
 ) {
 }
