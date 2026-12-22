@@ -182,6 +182,10 @@ public class SecurityConfig {
                     "/api/v1/auth/reset-password").contains(path)) {
                 return true;
             }
+            if ("POST".equals(request.getMethod())
+                    && "/api/v1/chuyen-bay/cua-toi/tra-cuu".equals(path)) {
+                return true;
+            }
             return "GET".equals(request.getMethod()) && (
                     path.startsWith("/api/v1/flights/") || path.equals("/api/v1/flights")
                     || path.startsWith("/api/v1/public/")

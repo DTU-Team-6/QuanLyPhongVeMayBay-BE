@@ -1,5 +1,6 @@
 package com.team6.quanlyvemaybay.controller;
 
+import com.team6.quanlyvemaybay.dto.booking.BookingDetailResponse;
 import com.team6.quanlyvemaybay.dto.booking.BookingRequest;
 import com.team6.quanlyvemaybay.dto.booking.BookingResponse;
 import com.team6.quanlyvemaybay.dto.booking.RoundTripBookingRequest;
@@ -25,6 +26,16 @@ public class DatChoController {
     public DatChoController(DatChoService service, GopKhuHoiService gopKhuHoiService) {
         this.service = service;
         this.gopKhuHoiService = gopKhuHoiService;
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<BookingDetailResponse>> getDetail(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(service.getDetail(id), "Lấy chi tiết đặt chỗ thành công"));
+    }
+
+    @GetMapping("/ma/{maDatCho}")
+    public ResponseEntity<ApiResponse<BookingDetailResponse>> getDetailByCode(@PathVariable String maDatCho) {
+        return ResponseEntity.ok(ApiResponse.ok(service.getDetailByCode(maDatCho), "Lấy chi tiết đặt chỗ thành công"));
     }
 
     @PostMapping

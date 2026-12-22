@@ -69,7 +69,8 @@ class AuthServiceTest {
                 null,
                 null,
                 " 012345678901 ",
-                " Nhật Bản "
+                " Nhật Bản ",
+                " 123 Nguyễn Văn Linh, Đà Nẵng "
         );
         when(nguoiDungRepository.existsByTaiKhoanEmailIgnoreCase("user@example.com")).thenReturn(false);
         when(passwordEncoder.encode("password-123")).thenReturn("bcrypt-hash");
@@ -92,6 +93,7 @@ class AuthServiceTest {
         assertEquals("bcrypt-hash", saved.getMatKhau());
         assertEquals("Nguyễn Văn A", saved.getHoTen());
         assertEquals("+84901234567", saved.getSoDienThoai());
+        assertEquals("123 Nguyễn Văn Linh, Đà Nẵng", saved.getDiaChi());
         assertEquals(GioiTinh.Khac, saved.getGioiTinh());
         assertEquals(VaiTro.KHACH_HANG, saved.getVaiTro());
         assertEquals(Byte.valueOf((byte) 1), saved.getTrangThai());
@@ -225,6 +227,8 @@ class AuthServiceTest {
         KhachHang customer = new KhachHang();
         customer.setCmndPassport("123456789");
         customer.setQuocTich("Việt Nam");
+        customer.setXepHang("Gold");
+        customer.setDiemTichLuy(1250);
         when(nguoiDungRepository.findById(42L)).thenReturn(Optional.of(user));
         when(khachHangRepository.findById(42L)).thenReturn(Optional.of(customer));
 
@@ -232,6 +236,8 @@ class AuthServiceTest {
 
         assertEquals("123456789", result.cmndPassport());
         assertEquals("Việt Nam", result.quocTich());
+        assertEquals("Gold", result.xepHang());
+        assertEquals(1250, result.diemTichLuy());
     }
 
     @Test
@@ -267,6 +273,8 @@ class AuthServiceTest {
 
         assertEquals(null, result.cmndPassport());
         assertEquals(null, result.quocTich());
+        assertEquals(null, result.xepHang());
+        assertEquals(null, result.diemTichLuy());
         verify(khachHangRepository, never()).findById(any());
     }
 

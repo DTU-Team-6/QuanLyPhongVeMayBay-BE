@@ -63,6 +63,7 @@ public class AuthService {
         nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh() != null ? request.gioiTinh() : GioiTinh.Khac);
+        nguoiDung.setDiaChi(request.diaChi() != null && !request.diaChi().isBlank() ? request.diaChi().trim() : null);
         nguoiDung.setVaiTro(VaiTro.KHACH_HANG);
         nguoiDung.setTrangThai((byte) 1);
 
@@ -221,7 +222,9 @@ public class AuthService {
                 nguoiDung.getAnhDaiDien(),
                 nguoiDung.getVaiTro(),
                 khachHang != null ? khachHang.getCmndPassport() : null,
-                khachHang != null ? khachHang.getQuocTich() : null
+                khachHang != null ? khachHang.getQuocTich() : null,
+                khachHang != null ? khachHang.getXepHang() : null,
+                khachHang != null ? khachHang.getDiemTichLuy() : null
         );
     }
 

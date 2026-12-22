@@ -1,5 +1,6 @@
 package com.team6.quanlyvemaybay.service;
 
+import com.team6.quanlyvemaybay.dto.booking.BookingDetailResponse;
 import com.team6.quanlyvemaybay.dto.booking.BookingRequest;
 import com.team6.quanlyvemaybay.dto.booking.BookingResponse;
 import com.team6.quanlyvemaybay.dto.booking.PassengerRequest;
@@ -10,6 +11,7 @@ import com.team6.quanlyvemaybay.entity.ChuyenBay;
 import com.team6.quanlyvemaybay.entity.DatCho;
 import com.team6.quanlyvemaybay.entity.HangVeChuyenBay;
 import com.team6.quanlyvemaybay.entity.HanhKhach;
+import com.team6.quanlyvemaybay.entity.ThanhToan;
 import com.team6.quanlyvemaybay.entity.VeMayBay;
 import com.team6.quanlyvemaybay.entity.enums.ChieuBay;
 import com.team6.quanlyvemaybay.entity.enums.LoaiHanhKhach;
@@ -25,7 +27,9 @@ import com.team6.quanlyvemaybay.repository.HangVeChuyenBayRepository;
 import com.team6.quanlyvemaybay.repository.HanhKhachRepository;
 import com.team6.quanlyvemaybay.repository.NhanVienRepository;
 import com.team6.quanlyvemaybay.repository.NguoiDungRepository;
+import com.team6.quanlyvemaybay.repository.ThanhToanRepository;
 import com.team6.quanlyvemaybay.repository.VeMayBayRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -39,13 +43,18 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Service xử lý đặt chỗ và lưu thông tin hành khách.
@@ -64,6 +73,7 @@ public class DatChoService {
     private final GiuChoService giuChoService;
     private final NguoiDungRepository nguoiDungRepo;
     private final ObjectMapper objectMapper;
+    private final ThanhToanRepository thanhToanRepo;
 
     public DatChoService(HangVeChuyenBayRepository hangVeRepo,
                          DatChoRepository datChoRepo,
@@ -74,6 +84,21 @@ public class DatChoService {
                          GiuChoService giuChoService,
                          NguoiDungRepository nguoiDungRepo,
                          ObjectMapper objectMapper) {
+        this(hangVeRepo, datChoRepo, hanhKhachRepo, veMayBayRepo, xoaVeService, nhanVienRepo,
+                giuChoService, nguoiDungRepo, objectMapper, null);
+    }
+
+    @Autowired
+    public DatChoService(HangVeChuyenBayRepository hangVeRepo,
+                         DatChoRepository datChoRepo,
+                         HanhKhachRepository hanhKhachRepo,
+                         VeMayBayRepository veMayBayRepo,
+                         XoaVeService xoaVeService,
+                         NhanVienRepository nhanVienRepo,
+                         GiuChoService giuChoService,
+                         NguoiDungRepository nguoiDungRepo,
+                         ObjectMapper objectMapper,
+                         ThanhToanRepository thanhToanRepo) {
         this.hangVeRepo = hangVeRepo;
         this.datChoRepo = datChoRepo;
         this.hanhKhachRepo = hanhKhachRepo;
@@ -83,6 +108,132 @@ public class DatChoService {
         this.giuChoService = giuChoService;
         this.nguoiDungRepo = nguoiDungRepo;
         this.objectMapper = objectMapper;
+        this.thanhToanRepo = thanhToanRepo;
+    }
+
+    @Transactional(readOnly = true)
+    public BookingDetailResponse getDetail(Long datChoId) {
+        if (datChoId == null || datChoId <= 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_BOOKING_ID", "ID đặt chỗ không hợp lệ.");
+        }
+        DatCho dc = datChoRepo.findById(datChoId)
+                .orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt chỗ."));
+        kiemTraChuDon(dc);
+        return buildDetailResponse(dc);
+    }
+
+    @Transactional(readOnly = true)
+    public BookingDetailResponse getDetailByCode(String maDatCho) {
+        String code = maDatCho == null ? "" : maDatCho.strip().toUpperCase(Locale.ROOT);
+        if (code.isEmpty() || code.length() > 10) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_BOOKING_CODE", "Mã đặt chỗ không hợp lệ.");
+        }
+        DatCho dc = datChoRepo.findByMaDatCho(code)
+                .orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Không tìm thấy đơn đặt chỗ."));
+        kiemTraChuDon(dc);
+        return buildDetailResponse(dc);
+    }
+
+    private BookingDetailResponse buildDetailResponse(DatCho dc) {
+        Map<Long, HanhKhach> passengerById = hanhKhachRepo.findByDatChoIdOrderById(dc.getId()).stream()
+                .collect(Collectors.toMap(HanhKhach::getId, hk -> hk, (a, b) -> a));
+
+        List<BookingDetailResponse.TicketDetailItem> tickets = veMayBayRepo.findByDatChoId(dc.getId()).stream()
+                .sorted(Comparator.comparing((VeMayBay v) -> v.getChieuBay() == ChieuBay.CHIEU_DI ? 0 : 1)
+                        .thenComparing(VeMayBay::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(ve -> toTicketDetail(ve, passengerById.get(ve.getHanhKhachId())))
+                .toList();
+
+        List<ThanhToan> rawPayments = thanhToanRepo == null
+                ? List.of()
+                : thanhToanRepo.findByDatChoIdOrderByThoiGianThanhToanDesc(dc.getId());
+        List<BookingDetailResponse.PaymentDetailItem> payments = rawPayments.stream()
+                .map(t -> new BookingDetailResponse.PaymentDetailItem(
+                        t.getMaGiaoDich(),
+                        t.getMaGiaoDichDoiTac(),
+                        t.getPhuongThuc() == null ? null : t.getPhuongThuc().name(),
+                        t.getSoTien(),
+                        t.getTrangThai() == null ? null : t.getTrangThai().name(),
+                        t.getThoiGianThanhToan()
+                ))
+                .toList();
+
+        return new BookingDetailResponse(
+                dc.getId(),
+                dc.getMaDatCho(),
+                dc.getLoaiChuyenBay() == null ? null : dc.getLoaiChuyenBay().name(),
+                dc.getTrangThai() == null ? null : dc.getTrangThai().name(),
+                dc.getNgayDat(),
+                dc.getTrangThai() == TrangThaiDatCho.CHO_THANH_TOAN ? giuChoService.thoiDiemHetHan(dc) : null,
+                giuChoService.thoiDiemHienTai(),
+                dc.getHoTenNguoiDat(),
+                dc.getEmailNguoiDat(),
+                dc.getSoDienThoaiNguoiDat(),
+                dc.getSoNguoiLon(),
+                dc.getSoTreEm(),
+                dc.getSoEmBe(),
+                dc.getTongGiaBan(),
+                tickets,
+                payments
+        );
+    }
+
+    private BookingDetailResponse.TicketDetailItem toTicketDetail(VeMayBay ve, HanhKhach hk) {
+        HangVeChuyenBay hv = ve.getHangVe();
+        ChuyenBay cb = hv == null ? null : hv.getChuyenBay();
+        ZonedDateTime khoiHanh = cb == null || cb.getThoiGianKhoiHanh() == null
+                ? null : cb.getThoiGianKhoiHanh().atZone(ChuyenBayCuaToiService.muiGio(cb.getSanBayDi()));
+        ZonedDateTime haCanh = cb == null || cb.getThoiGianHaCanh() == null
+                ? null : cb.getThoiGianHaCanh().atZone(ChuyenBayCuaToiService.muiGio(cb.getSanBayDen()));
+        Long thoiLuongPhut = khoiHanh != null && haCanh != null
+                ? Math.max(0, Duration.between(khoiHanh.toInstant(), haCanh.toInstant()).toMinutes())
+                : null;
+
+        String tenHanhKhach = ve.getHoTenNguoiDi() != null && !ve.getHoTenNguoiDi().isBlank()
+                ? ve.getHoTenNguoiDi()
+                : (hk == null ? null : hk.getHoTen());
+        String emailHanhKhach = ve.getEmailThanhToan() != null && !ve.getEmailThanhToan().isBlank()
+                ? ve.getEmailThanhToan()
+                : (hk == null ? null : hk.getEmail());
+
+        BookingDetailResponse.PassengerDetailItem passenger = new BookingDetailResponse.PassengerDetailItem(
+                ve.getHanhKhachId(),
+                tenHanhKhach,
+                hk == null || hk.getLoaiHanhKhach() == null ? null : hk.getLoaiHanhKhach().name(),
+                hk == null ? null : hk.getNgaySinh(),
+                hk == null || hk.getGioiTinh() == null ? null : hk.getGioiTinh().name(),
+                emailHanhKhach,
+                hk == null ? null : hk.getSoDienThoai(),
+                hk == null ? null : hk.getCmndPassport()
+        );
+
+        return new BookingDetailResponse.TicketDetailItem(
+                ve.getId(),
+                ve.getMaVe(),
+                ve.getChieuBay() == null ? null : ve.getChieuBay().name(),
+                ve.getTrangThai() == null ? null : ve.getTrangThai().name(),
+                ve.getSoGhe(),
+                ve.getDaInVe(),
+                cb == null ? null : cb.getId(),
+                cb == null ? null : cb.getMaChuyenBay(),
+                cb == null || cb.getHangHangKhong() == null ? null : cb.getHangHangKhong().getMaHang(),
+                cb == null || cb.getHangHangKhong() == null ? null : cb.getHangHangKhong().getTenHang(),
+                cb == null || cb.getSanBayDi() == null ? null : ChuyenBayCuaToiService.toAirport(cb.getSanBayDi()),
+                cb == null || cb.getSanBayDen() == null ? null : ChuyenBayCuaToiService.toAirport(cb.getSanBayDen()),
+                khoiHanh == null ? null : ChuyenBayCuaToiService.toFlightTime(khoiHanh),
+                haCanh == null ? null : ChuyenBayCuaToiService.toFlightTime(haCanh),
+                thoiLuongPhut,
+                cb == null || cb.getTrangThai() == null ? null : cb.getTrangThai().name(),
+                hv == null || hv.getLoaiKhoang() == null ? null : hv.getLoaiKhoang().name(),
+                hv == null ? null : hv.getHanhLyXachTayKg(),
+                hv == null ? null : hv.getHanhLyKyGuiKg(),
+                ve.getGoiHanhLyId(),
+                ve.getCuocHanhLy(),
+                ve.getGiaBan(),
+                ve.getThuePhi(),
+                ve.getTongGia(),
+                passenger
+        );
     }
 
     @Transactional

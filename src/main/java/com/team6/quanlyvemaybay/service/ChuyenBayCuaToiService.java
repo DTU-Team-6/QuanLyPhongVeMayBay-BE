@@ -8,14 +8,18 @@ import com.team6.quanlyvemaybay.dto.flight.FlightTimeDto;
 import com.team6.quanlyvemaybay.dto.flight.TraCuuChuyenBayCuaToiRequest;
 import com.team6.quanlyvemaybay.entity.ChuyenBay;
 import com.team6.quanlyvemaybay.entity.DatCho;
+import com.team6.quanlyvemaybay.entity.HangVeChuyenBay;
 import com.team6.quanlyvemaybay.entity.SanBay;
 import com.team6.quanlyvemaybay.entity.VeMayBay;
+import com.team6.quanlyvemaybay.exception.BusinessException;
 import com.team6.quanlyvemaybay.exception.ResourceNotFoundException;
 import com.team6.quanlyvemaybay.repository.DatChoRepository;
 import com.team6.quanlyvemaybay.repository.VeMayBayRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -57,12 +61,21 @@ public class ChuyenBayCuaToiService {
     @Transactional(readOnly = true)
     public ChuyenBayCuaToiResponse traCuu(TraCuuChuyenBayCuaToiRequest request, String ip) {
         gioiHan.kiemTra(ip);
-        String maDatCho = request.maDatCho().strip().toUpperCase(Locale.ROOT);
-        DatCho datCho = datChoRepository.findByMaDatCho(maDatCho).orElse(null);
+        String maDatCho = chuanHoaMa(request.maDatCho());
+        String maVe = chuanHoaMa(request.maVe());
+        if (maDatCho.isEmpty() && maVe.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_LOOKUP_CODE",
+                    "Vui lòng nhập mã đặt chỗ hoặc mã vé.");
+        }
+
+        DatCho datCho = timDatCho(maDatCho, maVe);
+        String emailCanKiemTra = request.email() == null ? "" : request.email().strip();
+        String soDienThoaiCanKiemTra = SoDienThoai.chuanHoa(request.soDienThoai());
         if (datCho == null
-                || !datCho.getEmailNguoiDat().equalsIgnoreCase(request.email().strip())
-                || !SoDienThoai.chuanHoa(datCho.getSoDienThoaiNguoiDat())
-                        .equals(SoDienThoai.chuanHoa(request.soDienThoai()))) {
+                || datCho.getEmailNguoiDat() == null
+                || !datCho.getEmailNguoiDat().equalsIgnoreCase(emailCanKiemTra)
+                || datCho.getSoDienThoaiNguoiDat() == null
+                || !SoDienThoai.chuanHoa(datCho.getSoDienThoaiNguoiDat()).equals(soDienThoaiCanKiemTra)) {
             throw new ResourceNotFoundException("BOOKING_LOOKUP_FAILED",
                     "Không tìm thấy đặt chỗ với thông tin đã cung cấp.");
         }
@@ -75,28 +88,66 @@ public class ChuyenBayCuaToiService {
         return new ChuyenBayCuaToiResponse(List.copyOf(chuyenBay.values()));
     }
 
+    private DatCho timDatCho(String maDatCho, String maVe) {
+        if (!maVe.isEmpty()) {
+            DatCho datChoTheoVe = veMayBayRepository.findByMaVe(maVe)
+                    .map(VeMayBay::getDatCho)
+                    .orElse(null);
+            if (datChoTheoVe == null) {
+                return null;
+            }
+            if (!maDatCho.isEmpty() && !maDatCho.equalsIgnoreCase(datChoTheoVe.getMaDatCho())) {
+                return null;
+            }
+            return datChoTheoVe;
+        }
+        // Hỗ trợ trường hợp khách dán mã vé trực tiếp vào ô mã đặt chỗ.
+        DatCho datCho = datChoRepository.findByMaDatCho(maDatCho).orElse(null);
+        if (datCho != null) {
+            return datCho;
+        }
+        return veMayBayRepository.findByMaVe(maDatCho)
+                .map(VeMayBay::getDatCho)
+                .orElse(null);
+    }
+
     private ChuyenBayCuaToiItem toItem(VeMayBay ve) {
-        ChuyenBay cb = ve.getHangVe().getChuyenBay();
+        HangVeChuyenBay hv = ve.getHangVe();
+        ChuyenBay cb = hv.getChuyenBay();
+        ZonedDateTime khoiHanh = cb.getThoiGianKhoiHanh().atZone(muiGio(cb.getSanBayDi()));
+        ZonedDateTime haCanh = cb.getThoiGianHaCanh().atZone(muiGio(cb.getSanBayDen()));
+        long thoiLuongPhut = Math.max(0, Duration.between(khoiHanh.toInstant(), haCanh.toInstant()).toMinutes());
         return new ChuyenBayCuaToiItem(
                 cb.getId(), cb.getMaChuyenBay(),
                 cb.getHangHangKhong().getTenHang(),
                 toAirport(cb.getSanBayDi()), toAirport(cb.getSanBayDen()),
-                toFlightTime(cb.getThoiGianKhoiHanh().atZone(muiGio(cb.getSanBayDi()))),
-                toFlightTime(cb.getThoiGianHaCanh().atZone(muiGio(cb.getSanBayDen()))),
-                cb.getTrangThai()
+                toFlightTime(khoiHanh),
+                toFlightTime(haCanh),
+                cb.getTrangThai(),
+                thoiLuongPhut,
+                hv.getLoaiKhoang() == null ? null : hv.getLoaiKhoang().name(),
+                hv.getHanhLyXachTayKg(),
+                hv.getHanhLyKyGuiKg()
         );
     }
 
-    private AirportSummaryDto toAirport(SanBay sanBay) {
+    private static String chuanHoaMa(String value) {
+        return value == null ? "" : value.strip().toUpperCase(Locale.ROOT);
+    }
+
+    static AirportSummaryDto toAirport(SanBay sanBay) {
         return new AirportSummaryDto(sanBay.getMaSanBay(), sanBay.getTenSanBay(),
                 sanBay.getThanhPho(), sanBay.getQuocGia());
     }
 
-    private FlightTimeDto toFlightTime(ZonedDateTime time) {
+    static FlightTimeDto toFlightTime(ZonedDateTime time) {
         return new FlightTimeDto(time.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), time.getZone().getId());
     }
 
-    private ZoneId muiGio(SanBay sanBay) {
+    static ZoneId muiGio(SanBay sanBay) {
+        if (sanBay == null || sanBay.getMaSanBay() == null) {
+            return TimeConfig.DEFAULT_VN_ZONE;
+        }
         return MUI_GIO_QUOC_TE.getOrDefault(sanBay.getMaSanBay().toUpperCase(Locale.ROOT),
                 TimeConfig.DEFAULT_VN_ZONE);
     }
