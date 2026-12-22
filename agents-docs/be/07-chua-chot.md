@@ -73,12 +73,15 @@ Theo **RFC 9457** (`application/problem+json`, gồm `type`, `title`, `status`, 
 - Lưu **hash** của refresh token trong database; không lưu token gốc.
 - Bảng quản lý refresh token đã nằm trong `V1`; thay đổi schema tiếp theo cần migration mới.
 - Hỗ trợ **rotation**, **revoke** và **phát hiện reuse**.
+- Khi ngừng hoạt động khách hàng hoặc nhân viên, hoặc đổi vai trò nhân viên, thu hồi refresh token của tài khoản. Access token đã cấp không bị thu hồi tức thì; thời hạn ghi trong token là 15 phút và việc xác thực có thể cho phép độ lệch đồng hồ.
+- Nhân viên không được tự ngừng hoạt động hoặc tự đổi vai trò; không được ngừng hoạt động hoặc hạ quyền quản trị viên đang hoạt động cuối cùng.
 
 ## Đã chốt: giới hạn quên mật khẩu
 
 - Mỗi email tối đa một yêu cầu trong 60 giây và mỗi IP tối đa 10 yêu cầu trong cửa sổ cố định 15 phút tính từ yêu cầu đầu tiên; giới hạn áp dụng cả cho email không tồn tại. Qua ranh giới hai cửa sổ, số yêu cầu trong khoảng 15 phút bất kỳ có thể vượt 10. Vượt giới hạn trả HTTP 429 `PASSWORD_RESET_RATE_LIMITED`.
 - Lưu giới hạn trong database tương thích MySQL để các instance dùng chung và giữ trạng thái sau khi khởi động lại; chỉ lưu mã băm email/IP. Địa chỉ IP là địa chỉ kết nối trực tiếp, không tin header do client gửi.
 - Email chứa mã 6 chữ số dùng một lần, hết hạn sau 15 phút. Mã được lưu dưới dạng BCrypt và bị vô hiệu sau 5 lần nhập sai; gửi mã mới vô hiệu mã trước.
+- Tài khoản đang hoạt động chưa có mật khẩu cũng được dùng quy trình này để đặt mật khẩu sau khi xác minh email; tài khoản ngừng hoạt động không được đặt lại mật khẩu.
 - `POST /api/v1/auth/verify-reset-code` xác nhận email và mã, sau đó đổi mã thành quyền đặt lại dùng một lần trong cookie `password_reset` HttpOnly, SameSite=Lax, Secure trên HTTPS; quyền này không kéo dài hạn của mã. `POST /api/v1/auth/reset-password` nhận email và mật khẩu mới, đồng thời xác thực cookie đó.
 - Mật khẩu mới phải khác mật khẩu hiện tại; nếu trùng, trả `PASSWORD_UNCHANGED` và quyền đặt lại vẫn có thể được dùng lại trước khi hết hạn.
 - Sau khi đặt lại thành công, thu hồi refresh token của tài khoản trừ phiên hiện tại nếu cookie refresh hợp lệ thuộc cùng tài khoản; access token đã cấp ở các phiên khác vẫn còn hiệu lực đến khi hết hạn.

@@ -31,7 +31,6 @@ public class AuthService {
     private final NguoiDungRepository nguoiDungRepository;
     private final KhachHangRepository khachHangRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtTokenService jwtTokenService;
     private final PhienLamMoiService phienLamMoiService;
     private final XacThucTokenRepository xacThucTokenRepository;
 
@@ -39,14 +38,12 @@ public class AuthService {
             NguoiDungRepository nguoiDungRepository,
             KhachHangRepository khachHangRepository,
             PasswordEncoder passwordEncoder,
-            JwtTokenService jwtTokenService,
             PhienLamMoiService phienLamMoiService,
             XacThucTokenRepository xacThucTokenRepository
     ) {
         this.nguoiDungRepository = nguoiDungRepository;
         this.khachHangRepository = khachHangRepository;
         this.passwordEncoder = passwordEncoder;
-        this.jwtTokenService = jwtTokenService;
         this.phienLamMoiService = phienLamMoiService;
         this.xacThucTokenRepository = xacThucTokenRepository;
     }
@@ -63,7 +60,7 @@ public class AuthService {
         nguoiDung.setTaiKhoanEmail(email);
         nguoiDung.setMatKhau(passwordEncoder.encode(request.password()));
         nguoiDung.setHoTen(request.hoTen().trim());
-        nguoiDung.setSoDienThoai(request.soDienThoai());
+        nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh() != null ? request.gioiTinh() : GioiTinh.Khac);
         nguoiDung.setVaiTro(VaiTro.KHACH_HANG);
@@ -87,11 +84,14 @@ public class AuthService {
         return toResponse(nguoiDung);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResult login(LoginRequest request) {
         validateBcryptPasswordLength(request.password());
         String email = normalizeEmail(request.email());
-        NguoiDung nguoiDung = nguoiDungRepository.findByTaiKhoanEmailIgnoreCase(email)
+        Long nguoiDungId = nguoiDungRepository.findIdByEmailIgnoreCase(email)
+                .orElseThrow(this::saiThongTinDangNhap);
+        NguoiDung nguoiDung = nguoiDungRepository.findByIdForUpdate(nguoiDungId)
+                .filter(user -> user.getTaiKhoanEmail().equalsIgnoreCase(email))
                 .orElseThrow(this::saiThongTinDangNhap);
 
         String passwordHash = nguoiDung.getMatKhau();
@@ -103,7 +103,9 @@ public class AuthService {
                     "Tài khoản đã bị khóa hoặc chưa được kích hoạt.");
         }
 
-        return new LoginResult(toResponse(nguoiDung), jwtTokenService.createAccessToken(nguoiDung));
+        PhienLamMoiService.KetQua phien = phienLamMoiService.tao(
+                nguoiDung.getId(), Boolean.TRUE.equals(request.rememberMe()));
+        return new LoginResult(toResponse(nguoiDung), phien);
     }
 
     @Transactional(readOnly = true)
@@ -126,7 +128,7 @@ public class AuthService {
             }
         }
         nguoiDung.setHoTen(request.hoTen().trim());
-        nguoiDung.setSoDienThoai(request.soDienThoai());
+        nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh());
         nguoiDung.setDiaChi(request.diaChi() != null ? request.diaChi().trim() : null);
@@ -223,6 +225,6 @@ public class AuthService {
         );
     }
 
-    public record LoginResult(AuthUserResponse user, String accessToken) {
+    public record LoginResult(AuthUserResponse user, PhienLamMoiService.KetQua phien) {
     }
 }

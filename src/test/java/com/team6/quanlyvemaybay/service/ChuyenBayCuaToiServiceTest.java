@@ -47,11 +47,12 @@ class ChuyenBayCuaToiServiceTest {
     @Test
     void dungBaThongTinCuaCungDatChoTraDanhSachChuyenBay() {
         DatCho datCho = datCho();
+        datCho.setSoDienThoaiNguoiDat("0912 345 678");
         when(datChoRepository.findByMaDatCho("ABC123")).thenReturn(Optional.of(datCho));
         when(veMayBayRepository.findByDatChoId(1L)).thenReturn(List.of());
 
         var result = service.traCuu(new TraCuuChuyenBayCuaToiRequest(
-                " abc123 ", "NGUOIDAT@example.com", "0912 345 678"), "127.0.0.1");
+                " abc123 ", "NGUOIDAT@example.com", "0912345678"), "127.0.0.1");
 
         assertEquals(List.of(), result.chuyenBay());
     }

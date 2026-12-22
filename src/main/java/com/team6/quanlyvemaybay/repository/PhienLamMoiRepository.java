@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import java.util.Optional;
 
 public interface PhienLamMoiRepository extends JpaRepository<PhienLamMoi, Long> {
+    @Query("select p.nguoiDungId from PhienLamMoi p where p.tokenHash = :hash")
+    Optional<Long> findNguoiDungIdByTokenHash(@Param("hash") String hash);
     @Query(value = "SELECT * FROM phien_lam_moi WHERE token_hash = :hash FOR UPDATE", nativeQuery = true)
     Optional<PhienLamMoi> findByTokenHashForUpdate(@Param("hash") String hash);
 

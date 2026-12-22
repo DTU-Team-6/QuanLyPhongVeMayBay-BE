@@ -47,11 +47,14 @@ class KhachHangServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private PhienLamMoiService phienLamMoiService;
+
     private KhachHangService khachHangService;
 
     @BeforeEach
     void setUp() {
-        khachHangService = new KhachHangService(khachHangRepository, nguoiDungRepository, passwordEncoder);
+        khachHangService = new KhachHangService(khachHangRepository, nguoiDungRepository, passwordEncoder, phienLamMoiService);
     }
 
     @Test
@@ -119,6 +122,7 @@ class KhachHangServiceTest {
         assertThat(nguoiDungCaptor.getValue().getVaiTro()).isEqualTo(VaiTro.KHACH_HANG);
         assertThat(nguoiDungCaptor.getValue().getMatKhau()).isNull();
         assertThat(nguoiDungCaptor.getValue().getTaiKhoanEmail()).isEqualTo("khach@example.com");
+        assertThat(nguoiDungCaptor.getValue().getSoDienThoai()).isEqualTo("+84901234567");
         assertThat(result.id()).isEqualTo(8L);
         assertThat(result.gioiTinh()).isEqualTo(GioiTinh.Khac);
         assertThat(result.quocTich()).isEqualTo("Việt Nam");
@@ -180,7 +184,7 @@ class KhachHangServiceTest {
         KhachHangResponse result = khachHangService.capNhat(7L, new CapNhatKhachHangRequest(
                 " Moi@Example.com ",
                 "Nguyễn Văn B",
-                "+84901112233",
+                "+84 901 112 233",
                 LocalDate.of(1990, 1, 2),
                 GioiTinh.Nam,
                 "Hà Nội",
@@ -192,6 +196,7 @@ class KhachHangServiceTest {
 
         assertThat(result.email()).isEqualTo("moi@example.com");
         assertThat(result.hoTen()).isEqualTo("Nguyễn Văn B");
+        assertThat(result.soDienThoai()).isEqualTo("+84901112233");
         assertThat(result.cmndPassport()).isEqualTo("CCCD123");
         assertThat(result.xepHang()).isEqualTo("Silver");
         assertThat(result.diemTichLuy()).isEqualTo(250);
@@ -242,6 +247,7 @@ class KhachHangServiceTest {
 
         assertThat(result.id()).isEqualTo(7L);
         assertThat(result.trangThai()).isZero();
+        verify(phienLamMoiService).thuHoiNguoiDung(7L);
     }
 
     @Test
@@ -261,7 +267,7 @@ class KhachHangServiceTest {
                 "  Khach@Example.com ",
                 password,
                 " Nguyễn Văn A ",
-                "+84901234567",
+                "+84 901 234 567",
                 LocalDate.of(1995, 4, 20),
                 null,
                 " Đà Nẵng ",

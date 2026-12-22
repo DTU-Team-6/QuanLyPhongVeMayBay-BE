@@ -61,8 +61,8 @@ public class ChuyenBayCuaToiService {
         DatCho datCho = datChoRepository.findByMaDatCho(maDatCho).orElse(null);
         if (datCho == null
                 || !datCho.getEmailNguoiDat().equalsIgnoreCase(request.email().strip())
-                || !chuanHoaSoDienThoai(datCho.getSoDienThoaiNguoiDat())
-                        .equals(chuanHoaSoDienThoai(request.soDienThoai()))) {
+                || !SoDienThoai.chuanHoa(datCho.getSoDienThoaiNguoiDat())
+                        .equals(SoDienThoai.chuanHoa(request.soDienThoai()))) {
             throw new ResourceNotFoundException("BOOKING_LOOKUP_FAILED",
                     "Không tìm thấy đặt chỗ với thông tin đã cung cấp.");
         }
@@ -73,10 +73,6 @@ public class ChuyenBayCuaToiService {
                 .map(this::toItem)
                 .forEach(item -> chuyenBay.putIfAbsent(item.chuyenBayId(), item));
         return new ChuyenBayCuaToiResponse(List.copyOf(chuyenBay.values()));
-    }
-
-    private String chuanHoaSoDienThoai(String soDienThoai) {
-        return soDienThoai.replace(" ", "").strip();
     }
 
     private ChuyenBayCuaToiItem toItem(VeMayBay ve) {

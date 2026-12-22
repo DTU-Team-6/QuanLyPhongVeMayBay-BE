@@ -32,15 +32,18 @@ public class NhanVienService {
     private final NguoiDungRepository nguoiDungRepository;
     private final NhanVienRepository nhanVienRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PhienLamMoiService phienLamMoiService;
 
     public NhanVienService(
             NguoiDungRepository nguoiDungRepository,
             NhanVienRepository nhanVienRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            PhienLamMoiService phienLamMoiService
     ) {
         this.nguoiDungRepository = nguoiDungRepository;
         this.nhanVienRepository = nhanVienRepository;
         this.passwordEncoder = passwordEncoder;
+        this.phienLamMoiService = phienLamMoiService;
     }
 
     @Transactional(readOnly = true)
@@ -83,7 +86,7 @@ public class NhanVienService {
         nguoiDung.setHoTen(request.hoTen().strip());
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh());
-        nguoiDung.setSoDienThoai(request.soDienThoai());
+        nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setVaiTro(request.vaiTro());
         nguoiDung.setTrangThai((byte) 1);
 
@@ -104,7 +107,8 @@ public class NhanVienService {
     }
 
     @Transactional
-    public SuaNhanVienResponse suaNhanVien(Long id, SuaNhanVienRequest request) {
+    public SuaNhanVienResponse suaNhanVien(Long id, SuaNhanVienRequest request, Long nguoiThucHienId) {
+        List<Long> adminIds = nguoiDungRepository.khoaAdminDangHoatDong();
         NhanVien nhanVien = nhanVienRepository.findWithNguoiDungById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("EMPLOYEE_NOT_FOUND", "Không tìm thấy nhân viên."));
         if (request.vaiTro() != VaiTro.ADMIN && request.vaiTro() != VaiTro.NHAN_VIEN) {
@@ -116,11 +120,18 @@ public class NhanVienService {
             throw trungEmail();
         }
         NguoiDung nguoiDung = nhanVien.getNguoiDung();
+        boolean doiVaiTro = nguoiDung.getVaiTro() != request.vaiTro();
+        if (doiVaiTro && id.equals(nguoiThucHienId)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "CANNOT_CHANGE_OWN_ROLE", "Không thể tự thay đổi vai trò của mình.");
+        }
+        if (doiVaiTro && nguoiDung.getVaiTro() == VaiTro.ADMIN && adminIds.contains(id) && adminIds.size() == 1) {
+            throw new BusinessException(HttpStatus.CONFLICT, "LAST_ACTIVE_ADMIN", "Không thể hạ quyền quản trị viên hoạt động cuối cùng.");
+        }
         nguoiDung.setHoTen(request.hoTen().strip());
         nguoiDung.setNgaySinh(request.ngaySinh());
         nguoiDung.setGioiTinh(request.gioiTinh());
         nguoiDung.setTaiKhoanEmail(email);
-        nguoiDung.setSoDienThoai(request.soDienThoai());
+        nguoiDung.setSoDienThoai(SoDienThoai.chuanHoa(request.soDienThoai()));
         nguoiDung.setVaiTro(request.vaiTro());
         try {
             nguoiDungRepository.saveAndFlush(nguoiDung);
@@ -128,23 +139,33 @@ public class NhanVienService {
             // UNIQUE trong DB vẫn chặn email trùng nếu có yêu cầu đồng thời.
             throw trungEmail();
         }
+        if (doiVaiTro) phienLamMoiService.thuHoiNguoiDung(id);
         return new SuaNhanVienResponse(id, nhanVien.getMaNhanVien(), nguoiDung.getHoTen(),
                 nguoiDung.getNgaySinh(), nguoiDung.getGioiTinh(), email, nguoiDung.getSoDienThoai(),
                 nguoiDung.getVaiTro(), nguoiDung.getTrangThai());
     }
 
     @Transactional
-    public XoaNhanVienResponse xoaNhanVien(Long id) {
+    public XoaNhanVienResponse xoaNhanVien(Long id, Long nguoiThucHienId) {
+        if (id.equals(nguoiThucHienId)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "CANNOT_DEACTIVATE_SELF",
+                    "Không thể tự ngừng hoạt động tài khoản của mình.");
+        }
+        List<Long> adminIds = nguoiDungRepository.khoaAdminDangHoatDong();
         NhanVien nhanVien = nhanVienRepository.findWithNguoiDungById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("EMPLOYEE_NOT_FOUND", "Không tìm thấy nhân viên."));
         if (nhanVien.getNguoiDung().getTrangThai() == null
                 || nhanVien.getNguoiDung().getTrangThai() != 1) {
             throw daNgungHoatDong();
         }
+        if (adminIds.contains(id) && adminIds.size() == 1) {
+            throw new BusinessException(HttpStatus.CONFLICT, "LAST_ACTIVE_ADMIN", "Không thể ngừng hoạt động quản trị viên cuối cùng.");
+        }
         // UPDATE có điều kiện để hai yêu cầu đồng thời không cùng báo xóa thành công.
         if (nguoiDungRepository.ngungHoatDongNeuDangHoatDong(id) != 1) {
             throw daNgungHoatDong();
         }
+        phienLamMoiService.thuHoiNguoiDung(id);
         return new XoaNhanVienResponse(id, nhanVien.getMaNhanVien(), (byte) 0);
     }
 

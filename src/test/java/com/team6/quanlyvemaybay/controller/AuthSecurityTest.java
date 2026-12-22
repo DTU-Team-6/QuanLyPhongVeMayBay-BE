@@ -29,7 +29,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -74,8 +73,6 @@ class AuthSecurityTest {
 
     @BeforeEach
     void setUp() {
-        when(phienLamMoiService.tao(anyLong(), anyBoolean())).thenReturn(
-                new PhienLamMoiService.KetQua("refresh-token", null, java.time.Instant.parse("2030-01-01T00:00:00Z"), false));
         when(gioiHanQuenMatKhauService.choPhep(any(), any())).thenReturn(true);
     }
 
@@ -97,7 +94,8 @@ class AuthSecurityTest {
     void staleAccessCookieDoesNotBlockLoggingInAgain() throws Exception {
         when(authService.login(any())).thenReturn(new AuthService.LoginResult(
                 new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG),
-                "new-access-token"
+                new PhienLamMoiService.KetQua("refresh-token", "new-access-token",
+                        java.time.Instant.parse("2030-01-01T00:00:00Z"), false)
         ));
 
         mockMvc.perform(post("/api/v1/auth/login")
@@ -189,6 +187,50 @@ class AuthSecurityTest {
     }
 
     @Test
+    void registrationValidatesIdentityAndAsciiPasswordRequirements() throws Exception {
+        when(authService.register(any())).thenReturn(
+                new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG));
+
+        for (String document : new String[]{"123456", "A".repeat(20)}) {
+            mockMvc.perform(post("/api/v1/auth/register")
+                            .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"user@example.com","password":"Password1",
+                                     "hoTen":"Nguyễn Văn A","cmndPassport":"%s"}
+                                    """.formatted(document)))
+                    .andExpect(status().isCreated());
+        }
+
+        for (String document : new String[]{"", "12345", "AB 1234", "A".repeat(21)}) {
+            mockMvc.perform(post("/api/v1/auth/register")
+                            .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"user@example.com","password":"Password1",
+                                     "hoTen":"Nguyễn Văn A","cmndPassport":"%s"}
+                                    """.formatted(document)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'cmndPassport')]").isNotEmpty());
+        }
+
+        for (String password : new String[]{"password1", "PASSWORD1", "éÉ123456"}) {
+            mockMvc.perform(post("/api/v1/auth/register")
+                            .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"user@example.com","password":"%s",
+                                     "hoTen":"Nguyễn Văn A","cmndPassport":"ABC123"}
+                                    """.formatted(password)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'password')]").isNotEmpty());
+        }
+    }
+
+    @Test
     void passwordRecoveryAllowsAnonymousWithCsrfAndIgnoresExpiredAccessCookie() throws Exception {
         when(clock.instant()).thenReturn(java.time.Instant.parse("2026-11-19T00:00:00Z"));
         when(passwordResetService.verifyCode(any())).thenReturn(java.util.Optional.of(
@@ -261,7 +303,8 @@ class AuthSecurityTest {
     void loginWithCsrfTokenSetsHttpOnlyAccessCookie() throws Exception {
         when(authService.login(any())).thenReturn(new AuthService.LoginResult(
                 new AuthUserResponse(42L, "user@example.com", "Nguyễn Văn A", VaiTro.KHACH_HANG),
-                "signed-access-token"
+                new PhienLamMoiService.KetQua("refresh-token", "signed-access-token",
+                        java.time.Instant.parse("2030-01-01T00:00:00Z"), false)
         ));
 
         mockMvc.perform(post("/api/v1/auth/login")
@@ -275,6 +318,34 @@ class AuthSecurityTest {
                 .andExpect(header().string("Set-Cookie",
                         org.hamcrest.Matchers.containsString("access_token=signed-access-token")))
                 .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("HttpOnly")));
+    }
+
+    @Test
+    void loginAcceptsLegacyEmailWithoutFormatValidation() throws Exception {
+        when(authService.login(any())).thenReturn(new AuthService.LoginResult(
+                new AuthUserResponse(42L, "legacy", "Nguyễn Văn A", VaiTro.KHACH_HANG),
+                new PhienLamMoiService.KetQua("refresh-token", "access-token",
+                        java.time.Instant.parse("2030-01-01T00:00:00Z"), false)));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"legacy\",\"password\":\"password-123\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void loginStillRejectsBlankOrOverlongEmail() throws Exception {
+        for (String email : new String[] {" ", "a".repeat(101)}) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + email + "\",\"password\":\"password-123\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(authService);
     }
 
     @Test
@@ -375,7 +446,42 @@ class AuthSecurityTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.details.length()").value(2));
+                .andExpect(jsonPath("$.details[?(@.field == 'cmndPassport')]").isNotEmpty())
+                .andExpect(jsonPath("$.details[?(@.field == 'quocTich')]").isNotEmpty());
+    }
+
+    @Test
+    void profileIdentityIsOptionalButMustHaveValidFormatWhenProvided() throws Exception {
+        when(jwtDecoder.decode("customer-token")).thenReturn(Jwt.withTokenValue("customer-token")
+                .header("alg", "HS256")
+                .subject("42")
+                .claim("role", VaiTro.KHACH_HANG.name())
+                .build());
+        when(authService.updatePersonalInfo(anyLong(), any())).thenReturn(
+                new PersonalInfoResponse(42L, "user@example.com", "Nguyễn Văn B", null,
+                        null, GioiTinh.Khac, null, null, VaiTro.KHACH_HANG, null, "Việt Nam"));
+
+        for (String document : new String[]{"", "ABC123", "A".repeat(20)}) {
+            mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/auth/me")
+                            .cookie(new Cookie("access_token", "customer-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"hoTen":"Nguyễn Văn B","gioiTinh":"Khac","cmndPassport":"%s"}
+                                    """.formatted(document)))
+                    .andExpect(status().isOk());
+        }
+        for (String document : new String[]{"12345", "AB 1234", "A".repeat(21)}) {
+            mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/auth/me")
+                            .cookie(new Cookie("access_token", "customer-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"hoTen":"Nguyễn Văn B","gioiTinh":"Khac","cmndPassport":"%s"}
+                                    """.formatted(document)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'cmndPassport')]").isNotEmpty());
+        }
     }
 
     @Test
@@ -462,7 +568,19 @@ class AuthSecurityTest {
                         .header("X-XSRF-TOKEN", "csrf-value")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"currentPassword":"old-password","newPassword":"new-password"}
+                                {"currentPassword":"old-password","newPassword":"éÉ123456"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'newPassword')]").isNotEmpty());
+        verifyNoInteractions(authService);
+
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .cookie(new Cookie("access_token", "customer-token"))
+                        .cookie(new Cookie("XSRF-TOKEN", "csrf-value"))
+                        .header("X-XSRF-TOKEN", "csrf-value")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"old-password","newPassword":"NewPassword1"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Đổi mật khẩu thành công"));

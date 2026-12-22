@@ -185,6 +185,53 @@ class KhachHangControllerTest {
     }
 
     @Test
+    void taoVaCapNhatKiemTraSoDienThoaiVaGiayTo() throws Exception {
+        when(jwtDecoder.decode("staff-token")).thenReturn(jwt("staff-token", VaiTro.NHAN_VIEN));
+        when(khachHangService.themMoi(any())).thenReturn(taoResponse());
+        when(khachHangService.capNhat(eq(7L), any())).thenReturn(taoResponse());
+
+        for (String document : List.of("ABC123", "A".repeat(20), "", "  ")) {
+            String body = thongTinKhachHang("+84901234567", document);
+            mockMvc.perform(post("/api/v1/khach-hang")
+                            .cookie(new Cookie("access_token", "staff-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isCreated());
+            mockMvc.perform(put("/api/v1/khach-hang/7")
+                            .cookie(new Cookie("access_token", "staff-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk());
+        }
+
+        for (String document : List.of("ABC12", "ABC-123", "A".repeat(21))) {
+            String body = thongTinKhachHang("+84901234567", document);
+            mockMvc.perform(post("/api/v1/khach-hang")
+                            .cookie(new Cookie("access_token", "staff-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'cmndPassport')]").isNotEmpty());
+            mockMvc.perform(put("/api/v1/khach-hang/7")
+                            .cookie(new Cookie("access_token", "staff-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'cmndPassport')]").isNotEmpty());
+        }
+
+        for (String phone : List.of("        ", "+" + "1".repeat(20))) {
+            String body = thongTinKhachHang(phone, "ABC123");
+            mockMvc.perform(post("/api/v1/khach-hang")
+                            .cookie(new Cookie("access_token", "staff-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'soDienThoai')]").isNotEmpty());
+            mockMvc.perform(put("/api/v1/khach-hang/7")
+                            .cookie(new Cookie("access_token", "staff-token"), new Cookie("XSRF-TOKEN", "csrf-value"))
+                            .header("X-XSRF-TOKEN", "csrf-value").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[?(@.field == 'soDienThoai')]").isNotEmpty());
+        }
+    }
+
+    @Test
     void nhanVienCoTheNgungHoatDongKhachHangVoiCsrf() throws Exception {
         when(jwtDecoder.decode("staff-token")).thenReturn(jwt("staff-token", VaiTro.NHAN_VIEN));
         when(khachHangService.ngungHoatDong(7L)).thenReturn(new XoaKhachHangResponse(7L, (byte) 0));
@@ -214,6 +261,14 @@ class KhachHangControllerTest {
                 .subject("42")
                 .claim("role", vaiTro.name())
                 .build();
+    }
+
+    private String thongTinKhachHang(String phone, String document) {
+        return """
+                {"email":"khach@example.com","hoTen":"Nguyễn Văn A","gioiTinh":"Nam",
+                 "quocTich":"Việt Nam","xepHang":"Member","diemTichLuy":10,
+                 "soDienThoai":"%s","cmndPassport":"%s"}
+                """.formatted(phone, document);
     }
 
     private KhachHangResponse taoResponse() {

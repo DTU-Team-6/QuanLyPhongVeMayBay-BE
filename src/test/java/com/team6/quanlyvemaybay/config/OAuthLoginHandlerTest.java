@@ -2,7 +2,6 @@ package com.team6.quanlyvemaybay.config;
 
 import com.team6.quanlyvemaybay.entity.NguoiDung;
 import com.team6.quanlyvemaybay.exception.BusinessException;
-import com.team6.quanlyvemaybay.service.JwtTokenService;
 import com.team6.quanlyvemaybay.service.OAuthAccountService;
 import com.team6.quanlyvemaybay.service.PhienLamMoiService;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,13 +29,12 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class OAuthLoginHandlerTest {
     @Mock private OAuthAccountService accountService;
-    @Mock private JwtTokenService jwtTokenService;
     @Mock private PhienLamMoiService phienLamMoiService;
     private OAuthLoginHandler handler;
 
     @BeforeEach
     void setUp() {
-        handler = new OAuthLoginHandler(accountService, jwtTokenService, phienLamMoiService,
+        handler = new OAuthLoginHandler(accountService, phienLamMoiService,
                 false, "http://localhost:5173");
     }
 
@@ -45,9 +43,8 @@ class OAuthLoginHandlerTest {
         NguoiDung user = new NguoiDung();
         user.setId(42L);
         when(accountService.xacThuc("facebook", "123", "test@example.com", "Tên")).thenReturn(user);
-        when(jwtTokenService.createAccessToken(user)).thenReturn("access-value");
         when(phienLamMoiService.tao(42L, false))
-                .thenReturn(new PhienLamMoiService.KetQua("refresh-value", null, Instant.now(), false));
+                .thenReturn(new PhienLamMoiService.KetQua("refresh-value", "access-value", Instant.now(), false));
         MockHttpServletResponse response = new MockHttpServletResponse();
         handler.success().onAuthenticationSuccess(new MockHttpServletRequest(), response, facebook());
         assertEquals("http://localhost:5173/auth/callback", response.getRedirectedUrl());
