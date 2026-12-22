@@ -1,0 +1,11 @@
+# Chạy BE bằng Docker, đọc cấu hình từ file .env của bạn (không commit .env)
+# Lệnh: docker compose up --build
+services:
+  be:
+    build: .
+    image: quanlyvemaybay-be:local
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    restart: unless-stopped

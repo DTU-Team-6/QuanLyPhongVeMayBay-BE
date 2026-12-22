@@ -1,0 +1,19 @@
+# Chạy migration Flyway bằng tài khoản migrator TRƯỚC khi cập nhật Deployment
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: flyway-migrate
+  namespace: quanlyvemaybay
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: flyway
+          image: ghcr.io/dtu-team-6/quanlyphongvemaybay-be-migrate:latest
+          imagePullPolicy: IfNotPresent
+          args: ["migrate"]
+          envFrom:
+            - secretRef: { name: flyway-secret }

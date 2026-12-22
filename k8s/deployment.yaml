@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: be
+  namespace: quanlyvemaybay
+  labels: { app: be }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: be }
+  template:
+    metadata:
+      labels: { app: be }
+    spec:
+      containers:
+        - name: be
+          # Thay OWNER/REPO bằng đường dẫn repo GitHub (chữ thường), hoặc xem README-K8S.md để chạy với image local
+          image: ghcr.io/dtu-team-6/quanlyphongvemaybay-be-be:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: be-config }
+            - secretRef: { name: be-secret }
+          resources:
+            requests: { cpu: 250m, memory: 384Mi }
+            limits: { memory: 768Mi }
+          # Ứng dụng mất khoảng 20 giây để khởi động
+          startupProbe:
+            tcpSocket: { port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket: { port: 8080 }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: 8080 }
+            periodSeconds: 20
+            failureThreshold: 3

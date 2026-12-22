@@ -8,10 +8,12 @@ Các endpoint dùng tiền tố `/api/v1/khach-hang`. API không trả mật kh�
 
 `GET /api/v1/khach-hang?keyword=nguyen&page=0&size=10`
 
-- `keyword` tùy chọn, tìm theo email, họ tên, số điện thoại hoặc số giấy tờ.
+- `keyword` tùy chọn. Nếu không truyền `tieuChi`, tìm theo email, họ tên, số điện thoại hoặc số giấy tờ như trước.
+- `tieuChi` tùy chọn: `EMAIL` chỉ tìm theo email, `HO_TEN` chỉ tìm theo họ tên. Khi `keyword` trống, trả danh sách không lọc.
 - `page` bắt đầu từ 0, mặc định `0`.
 - `size` từ 1 đến 100, mặc định `10`.
 - Danh sách bao gồm cả khách hàng đã ngừng hoạt động; xem trường `trangThai`.
+- `KhachHangFilterMysqlTest` chỉ chạy khi đặt `CUSTOMER_FILTER_TEST_DATABASE_URL`, `CUSTOMER_FILTER_TEST_DATABASE_USER`, `CUSTOMER_FILTER_TEST_DATABASE_PASSWORD` và URL trỏ tới database MySQL cục bộ riêng `customer_filter_isolated_test` đã có schema. Test dùng transaction rollback, không dùng database dev.
 
 ## Chi tiết khách hàng
 

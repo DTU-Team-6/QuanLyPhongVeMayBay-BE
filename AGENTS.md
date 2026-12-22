@@ -23,7 +23,7 @@ Hướng dẫn chi tiết được chia thành các file nhỏ trong `agents-doc
 - Không sửa migration đã áp dụng (`V1`, `V2`...). Đổi schema thì thêm file mới đặt version theo thời gian: `V<yyyyMMdd>_<HHmm>__<mo_ta>.sql`. **Báo cáo thay đổi schema và migration dự kiến trước khi thực hiện.** `ddl-auto` luôn là `none`.
 - Không tự thêm dependency vào `build.gradle` khi chưa được phê duyệt.
 - `gia_goc` tuyệt đối không trả ra API dành cho khách hàng và không in lên vé; chỉ nằm trong DTO của nhân viên/admin.
-- Xác thực: JWT trong cookie HttpOnly (`access_token` 15 phút, `refresh_token` 7 ngày có rotation); CSRF bằng cookie `XSRF-TOKEN` + header `X-XSRF-TOKEN`, không tắt CSRF; `SameSite=Lax`, `Secure` trên HTTPS. Refresh token lưu **hash** trong database (bảng mới bằng migration mới), hỗ trợ rotation, revoke, phát hiện reuse.
+- Xác thực: JWT trong cookie HttpOnly (`access_token` 15 phút, `refresh_token` 7 ngày có rotation); CSRF bằng cookie `XSRF-TOKEN` + header `X-XSRF-TOKEN`, không tắt CSRF; `SameSite=Lax`, `Secure` trên HTTPS. Refresh token lưu **hash** trong database, hỗ trợ rotation, revoke, phát hiện reuse; thay đổi schema cần migration mới.
 - Đăng nhập Google/Facebook: OAuth2, BE xử lý Authorization Code Flow; FE callback là `/auth/callback`. Endpoint xác thực: xem `agents-docs/be/07-chua-chot.md`.
 - API: tiền tố `/api/v1`, tên tài nguyên theo quy ước (`/api/v1/chuyen-bay`). Lỗi theo RFC 9457 + `code` + `details` (mảng `field`, `code`, `message`; không có thì `[]`); ghế đã bị chiếm trả HTTP 409 với `code` = `GHE_DA_BI_CHIEM`.
 - Giờ bay: lưu UTC, ZoneId riêng cho sân bay đi và đến; `dateTime` là giờ địa phương của sân bay kèm offset, API trả thêm `timeZone` (IANA).

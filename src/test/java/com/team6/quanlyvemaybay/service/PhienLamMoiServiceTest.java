@@ -79,4 +79,26 @@ class PhienLamMoiServiceTest {
         assertThrows(BusinessException.class, () -> service.lamMoi("invalid"));
         verify(repository, never()).save(any());
     }
+
+    @Test
+    void resetKeepsOnlyTheValidCurrentSessionOfTheSameUser() {
+        PhienLamMoi current = new PhienLamMoi(42L, "current-family", "hash", NOW.plusSeconds(60), true);
+        when(repository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.of(current));
+
+        service.thuHoiNguoiDungNgoaiPhienHienTai(42L, TOKEN);
+
+        verify(repository).thuHoiNguoiDungNgoaiNhom(42L, "current-family");
+        verify(repository, never()).thuHoiNguoiDung(42L);
+    }
+
+    @Test
+    void resetDoesNotKeepAnotherUsersSession() {
+        PhienLamMoi current = new PhienLamMoi(43L, "other-family", "hash", NOW.plusSeconds(60), true);
+        when(repository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.of(current));
+
+        service.thuHoiNguoiDungNgoaiPhienHienTai(42L, TOKEN);
+
+        verify(repository).thuHoiNguoiDung(42L);
+        verify(repository, never()).thuHoiNguoiDungNgoaiNhom(anyLong(), anyString());
+    }
 }

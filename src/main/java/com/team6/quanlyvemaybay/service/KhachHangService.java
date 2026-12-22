@@ -4,6 +4,7 @@ import com.team6.quanlyvemaybay.dto.common.PageResponse;
 import com.team6.quanlyvemaybay.dto.khachhang.CapNhatKhachHangRequest;
 import com.team6.quanlyvemaybay.dto.khachhang.KhachHangResponse;
 import com.team6.quanlyvemaybay.dto.khachhang.TaoKhachHangRequest;
+import com.team6.quanlyvemaybay.dto.khachhang.TieuChiTimKhachHang;
 import com.team6.quanlyvemaybay.dto.khachhang.XoaKhachHangResponse;
 import com.team6.quanlyvemaybay.entity.KhachHang;
 import com.team6.quanlyvemaybay.entity.NguoiDung;
@@ -43,10 +44,11 @@ public class KhachHangService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<KhachHangResponse> layDanhSach(String keyword, int page, int size) {
+    public PageResponse<KhachHangResponse> layDanhSach(String keyword, TieuChiTimKhachHang tieuChi, int page, int size) {
         String normalizedKeyword = normalizeOptionalText(keyword);
         Pageable pageable = PageRequest.of(page, size);
-        Page<KhachHangResponse> result = khachHangRepository.findWithFilters(normalizedKeyword, pageable)
+        Page<KhachHangResponse> result = khachHangRepository.findWithFilters(
+                        normalizedKeyword, tieuChi == null ? "TAT_CA" : tieuChi.name(), pageable)
                 .map(this::toResponse);
         return PageResponse.of(result);
     }
